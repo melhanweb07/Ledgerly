@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App'
+import PwaControls from './components/PwaControls'
 import { AuthProvider } from './auth/AuthProvider'
 import './style.css'
 
@@ -21,6 +22,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <AuthProvider>
           <App />
+          <PwaControls />
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>
