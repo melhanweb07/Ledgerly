@@ -1,0 +1,438 @@
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  ArrowLeft, ArrowRight, Banknote, Check, ChevronDown, Minus, PackageSearch,
+  Plus, Printer, Search, ShoppingBag, Smartphone, Trash2, WalletCards, X,
+} from 'lucide-react'
+import { QRCodeSVG } from 'qrcode.react'
+import { supabase } from '../lib/supabase'
+import { useCartStore, type CartItem } from '../store/cartStore'
+import { downloadInvoicePdf, type InvoiceLine } from '../lib/invoicePdf'
+
+type Category = { id: string; name: string }
+type InventoryRow = { quantity: number; low_stock_threshold: number }
+type VariantRow = {
+  id: string
+  name: string
+  unit: string
+  sku: string | null
+  barcode: string | null
+  selling_price: number
+  purchase_price: number | null
+  is_active: boolean
+  inventory: InventoryRow[] | null
+}
+type ProductRow = {
+  id: string
+  name: string
+  description: string | null
+  sku: string | null
+  selling_price: number
+  unit: string
+  tax_rate: number
+  is_active: boolean
+  track_inventory: boolean
+  category_id: string | null
+  image_url: string | null
+  categories: { id: string; name: string } | null
+  product_variants: VariantRow[] | null
+}
+
+type Props = { businessId: string; businessName: string }
+
+export default function BillingPage({ businessId, businessName }: Props) {
+  const [products, setProducts] = useState<ProductRow[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState('all')
+  const [sort, setSort] = useState('recent')
+  const [cartOpen, setCartOpen] = useState(false)
+  const [checkoutOpen, setCheckoutOpen] = useState(false)
+  const items = useCartStore((state) => state.items)
+  const addItem = useCartStore((state) => state.addItem)
+
+  useEffect(() => {
+    let active = true
+    if (!supabase) {
+      setLoading(false)
+      setError('Supabase is not configured. Add your project credentials to continue.')
+      return
+    }
+
+    void Promise.all([
+      supabase
+        .from('products')
+        .select('id,name,description,sku,selling_price,unit,tax_rate,is_active,track_inventory,category_id,image_url,categories(id,name),product_variants(id,name,unit,sku,barcode,selling_price,purchase_price,is_active,inventory(quantity,low_stock_threshold))')
+        .eq('business_id', businessId)
+        .eq('is_active', true)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('categories')
+        .select('id,name')
+        .eq('business_id', businessId)
+        .eq('is_active', true)
+        .order('sort_order', { ascending: true }),
+    ]).then(([productResult, categoryResult]) => {
+      if (!active) return
+      if (productResult.error) setError(productResult.error.message)
+      else setProducts(((productResult.data ?? []) as unknown as Array<Omit<ProductRow, 'categories'> & {
+        categories: { id: string; name: string }[] | { id: string; name: string } | null
+      }>).map((product) => ({
+        ...product,
+        categories: Array.isArray(product.categories) ? product.categories[0] ?? null : product.categories,
+      })))
+      if (categoryResult.error) setError(categoryResult.error.message)
+      else setCategories((categoryResult.data ?? []) as Category[])
+      setLoading(false)
+    })
+
+    return () => { active = false }
+  }, [businessId])
+
+  const visibleProducts = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    let result = products.filter((product) => {
+      const matchesCategory = category === 'all' || product.category_id === category
+      const matchesSearch = !term || [
+        product.name,
+        product.sku,
+        product.description,
+        product.categories?.name,
+        ...(product.product_variants?.flatMap((variant) => [variant.name, variant.sku, variant.barcode]) ?? []),
+      ].some((value) => value?.toLowerCase().includes(term))
+      return matchesCategory && matchesSearch
+    })
+    if (sort === 'price-low') result = [...result].sort((a, b) => a.selling_price - b.selling_price)
+    if (sort === 'price-high') result = [...result].sort((a, b) => b.selling_price - a.selling_price)
+    return result
+  }, [products, search, category, sort])
+
+  function addProduct(product: ProductRow, variant: VariantRow | null) {
+    const inventory = variant?.inventory?.[0]
+    const stock = product.track_inventory ? (inventory?.quantity ?? 0) : null
+    const item: Omit<CartItem, 'quantity'> = {
+      key: `${product.id}:${variant?.id ?? 'base'}`,
+      productId: product.id,
+      variantId: variant?.id ?? null,
+      name: product.name,
+      variantName: variant?.name ?? null,
+      unit: variant?.unit ?? product.unit,
+      sku: variant?.sku ?? product.sku,
+      price: variant ? Number(variant.selling_price) : Number(product.selling_price),
+      taxRate: Number(product.tax_rate),
+      stock,
+      imageUrl: product.image_url,
+    }
+    addItem(item)
+  }
+
+  const itemCount = items.reduce((sum, item) => sum + item.quantity, 0)
+
+  return (
+    <div className="billing-page">
+      <header className="billing-header">
+        <div className="billing-shop"><span className="billing-logo">{businessName.slice(0, 1).toUpperCase()}</span><div><span>Billing at</span><strong>{businessName}</strong></div></div>
+        <div className="billing-search"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name, SKU or barcode" /><kbd>⌘ K</kbd></div>
+        <button className="billing-cart-button" onClick={() => setCartOpen(true)}><ShoppingBag size={18} /><span>Cart</span>{itemCount > 0 && <b>{itemCount}</b>}</button>
+      </header>
+
+      <div className="billing-toolbar">
+        <div className="category-pills" aria-label="Product categories">
+          <button className={category === 'all' ? 'category-pill active' : 'category-pill'} onClick={() => setCategory('all')}>All products</button>
+          {categories.map((entry) => <button key={entry.id} className={category === entry.id ? 'category-pill active' : 'category-pill'} onClick={() => setCategory(entry.id)}>{entry.name}</button>)}
+        </div>
+        <label className="sort-control"><span>Sort</span><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="recent">Recently added</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select><ChevronDown size={13} /></label>
+      </div>
+
+      {error ? (
+        <div className="billing-state billing-error"><PackageSearch size={26} /><h2>Catalog unavailable</h2><p>{error}</p></div>
+      ) : loading ? (
+        <div className="product-grid">{Array.from({ length: 8 }).map((_, index) => <div className="product-skeleton" key={index}><span /><i /><i /><b /></div>)}</div>
+      ) : visibleProducts.length === 0 ? (
+        <div className="billing-state"><span className="billing-state-icon"><PackageSearch size={24} /></span><h2>{products.length === 0 ? 'Add your first product' : 'No products found'}</h2><p>{products.length === 0 ? 'Products from your product catalog will appear here for fast billing.' : 'Try another search or category.'}</p></div>
+      ) : (
+        <div className="product-grid">
+          {visibleProducts.map((product) => (
+            <ProductCard key={product.id} product={product} onAdd={addProduct} />
+          ))}
+        </div>
+      )}
+
+      {itemCount > 0 && <button className="floating-cart" onClick={() => setCartOpen(true)}><span className="floating-cart-count">{itemCount}</span><span><small>View cart</small><strong>{formatCurrency(useCartStore.getState().grandTotal())}</strong></span><ArrowRight size={18} /></button>}
+
+      {cartOpen && <CartReview onClose={() => setCartOpen(false)} onCheckout={() => { setCartOpen(false); setCheckoutOpen(true) }} />}
+      {checkoutOpen && <CheckoutPage businessId={businessId} businessName={businessName} onClose={() => setCheckoutOpen(false)} />}
+    </div>
+  )
+}
+
+function ProductCard({ product, onAdd }: { product: ProductRow; onAdd: (product: ProductRow, variant: VariantRow | null) => void }) {
+  const variants = product.product_variants?.filter((variant) => variant.is_active) ?? []
+  const [selectedVariantId, setSelectedVariantId] = useState(variants[0]?.id ?? '')
+  const selectedVariant = variants.find((variant) => variant.id === selectedVariantId) ?? null
+  const inventory = selectedVariant?.inventory?.[0]
+  const stock = product.track_inventory ? (inventory?.quantity ?? 0) : null
+  const outOfStock = stock !== null && stock <= 0
+  const price = selectedVariant ? Number(selectedVariant.selling_price) : Number(product.selling_price)
+
+  return (
+    <article className="product-card">
+      <div className="product-image">
+        {product.image_url ? <img src={product.image_url} alt="" /> : <div className="product-image-placeholder"><ShoppingBag size={27} /></div>}
+        {outOfStock ? <span className="stock-badge stock-out">Out of stock</span> : stock !== null && stock <= (inventory?.low_stock_threshold ?? 5) ? <span className="stock-badge stock-low">Low stock</span> : null}
+      </div>
+      <div className="product-card-body">
+        <span className="product-category">{product.categories?.name ?? 'Uncategorized'}</span>
+        <h3>{product.name}</h3>
+        {variants.length > 1 ? (
+          <label className="variant-select"><select value={selectedVariantId} onChange={(event) => setSelectedVariantId(event.target.value)}>{variants.map((variant) => <option value={variant.id} key={variant.id}>{variant.name} — {formatCurrency(Number(variant.selling_price))}</option>)}</select><ChevronDown size={13} /></label>
+        ) : <p className="product-unit">{selectedVariant?.unit ?? product.unit}</p>}
+        <div className="product-card-footer"><strong>{formatCurrency(price)}</strong><button disabled={outOfStock} onClick={() => onAdd(product, selectedVariant)}><Plus size={16} /> Add</button></div>
+      </div>
+    </article>
+  )
+}
+
+function CartReview({ onClose, onCheckout }: { onClose: () => void; onCheckout: () => void }) {
+  const items = useCartStore((state) => state.items)
+  const setQuantity = useCartStore((state) => state.setQuantity)
+  const removeItem = useCartStore((state) => state.removeItem)
+  const setDiscountPercent = useCartStore((state) => state.setDiscountPercent)
+  const discountPercent = useCartStore((state) => state.discountPercent)
+  const subtotal = useCartStore((state) => state.subtotal())
+  const discount = useCartStore((state) => state.discountTotal())
+  const tax = useCartStore((state) => state.taxTotal())
+  const total = useCartStore((state) => state.grandTotal())
+
+  return (
+    <div className="drawer-layer" role="dialog" aria-modal="true" aria-label="Cart review">
+      <button className="drawer-backdrop" onClick={onClose} aria-label="Close cart" />
+      <aside className="cart-drawer">
+        <header className="drawer-header"><div><p className="eyebrow muted">CURRENT BILL</p><h2>Your cart <span>{items.length} items</span></h2></div><button className="icon-button" onClick={onClose} aria-label="Close cart"><X size={18} /></button></header>
+        {items.length === 0 ? (
+          <div className="cart-empty"><span><ShoppingBag size={24} /></span><h3>Your cart is empty</h3><p>Add a product to start this bill.</p></div>
+        ) : (
+          <>
+            <div className="cart-items">{items.map((item) => <div className="cart-item" key={item.key}><div className="cart-item-image">{item.imageUrl ? <img src={item.imageUrl} alt="" /> : <ShoppingBag size={17} />}</div><div className="cart-item-details"><strong>{item.name}</strong><span>{item.variantName ?? item.unit}</span><b>{formatCurrency(item.price)}</b></div><div className="quantity-control"><button onClick={() => item.quantity > 1 ? setQuantity(item.key, item.quantity - 1) : removeItem(item.key)} aria-label="Decrease quantity"><Minus size={13} /></button><span>{item.quantity}</span><button onClick={() => setQuantity(item.key, item.quantity + 1)} aria-label="Increase quantity"><Plus size={13} /></button></div><button className="remove-item" onClick={() => removeItem(item.key)} aria-label={`Remove ${item.name}`}><Trash2 size={15} /></button></div>)}</div>
+            <div className="cart-summary">
+              <label className="overall-discount"><span>Overall discount</span><div><input type="number" min="0" max="100" step="0.5" value={discountPercent} onChange={(event) => setDiscountPercent(Number(event.target.value))} /><b>%</b></div></label>
+              <dl><div><dt>Subtotal</dt><dd>{formatCurrency(subtotal)}</dd></div>{discount > 0 && <div className="discount-line"><dt>Discount</dt><dd>− {formatCurrency(discount)}</dd></div>}<div><dt>Tax</dt><dd>{formatCurrency(tax)}</dd></div><div className="total-line"><dt>Total payable</dt><dd>{formatCurrency(total)}</dd></div></dl>
+            </div>
+          </>
+        )}
+        <footer className="drawer-footer"><button className="button button-secondary" onClick={onClose}><ArrowLeft size={16} /> Continue shopping</button><button className="button button-primary" disabled={items.length === 0} onClick={onCheckout}>Proceed to checkout <ArrowRight size={16} /></button></footer>
+      </aside>
+    </div>
+  )
+}
+
+function CheckoutPage({ businessId, businessName, onClose }: { businessId: string; businessName: string; onClose: () => void }) {
+  const [customerName, setCustomerName] = useState('')
+  const [customerPhone, setCustomerPhone] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'upi' | 'card' | 'bank'>('cash')
+  const [cashReceived, setCashReceived] = useState('')
+  const [paymentReference, setPaymentReference] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [completed, setCompleted] = useState<{
+    invoiceId: string
+    invoiceNumber: string
+    duplicate: boolean
+    total: number
+    subtotal: number
+    discount: number
+    tax: number
+    items: InvoiceLine[]
+    business: { name: string; address: string | null; phone: string | null; gstin: string | null }
+    paymentMethod: string
+    paymentStatus: string
+    amountReceived: number
+    change: number
+    customerName: string | null
+    customerPhone: string | null
+    createdAt: string
+  } | null>(null)
+  const total = useCartStore((state) => state.grandTotal())
+  const items = useCartStore((state) => state.items)
+  const discountPercent = useCartStore((state) => state.discountPercent)
+  const clearCart = useCartStore((state) => state.clear)
+  const cash = Number(cashReceived || 0)
+  const balance = cash - total
+  const [upiId, setUpiId] = useState('')
+  const [businessSnapshot, setBusinessSnapshot] = useState<{ name: string; address: string | null; phone: string | null; gstin: string | null }>({
+    name: businessName, address: null, phone: null, gstin: null,
+  })
+
+  useEffect(() => {
+    if (!supabase) return
+    let active = true
+    void Promise.all([
+      supabase.from('payment_methods').select('configuration').eq('business_id', businessId).eq('method', 'upi').maybeSingle(),
+      supabase.from('businesses').select('name,address,phone,gstin').eq('id', businessId).maybeSingle(),
+    ]).then(([paymentResult, businessResult]) => {
+      if (!active) return
+      setUpiId((paymentResult.data?.configuration as { upi_id?: string } | null)?.upi_id ?? '')
+      if (businessResult.data) {
+        setBusinessSnapshot({
+          name: businessResult.data.name,
+          address: businessResult.data.address,
+          phone: businessResult.data.phone,
+          gstin: businessResult.data.gstin,
+        })
+      }
+    })
+    return () => { active = false }
+  }, [businessId])
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!supabase) {
+      setError('Supabase is not configured.')
+      return
+    }
+    if (paymentMethod === 'cash' && cash < total) {
+      setError('Cash received is less than the payable amount.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    const soldItems: InvoiceLine[] = items.map((item) => {
+      const lineSubtotal = Math.round((item.price * item.quantity + Number.EPSILON) * 100) / 100
+      const lineDiscount = Math.round((lineSubtotal * discountPercent / 100 + Number.EPSILON) * 100) / 100
+      const lineTax = Math.round(((lineSubtotal - lineDiscount) * item.taxRate / 100 + Number.EPSILON) * 100) / 100
+      return {
+        product_name: item.name,
+        variant_name: item.variantName,
+        sku: item.sku,
+        quantity: item.quantity,
+        unit_price: item.price,
+        discount_amount: lineDiscount,
+        tax_rate: item.taxRate,
+        tax_amount: lineTax,
+        line_total: Math.round((lineSubtotal - lineDiscount + lineTax + Number.EPSILON) * 100) / 100,
+      }
+    })
+    const saleSubtotal = Math.round(soldItems.reduce((sum, item) => sum + Math.round((item.unit_price * item.quantity + Number.EPSILON) * 100) / 100, 0) * 100) / 100
+    const saleDiscount = Math.round(soldItems.reduce((sum, item) => sum + item.discount_amount, 0) * 100) / 100
+    const saleTax = Math.round(soldItems.reduce((sum, item) => sum + item.tax_amount, 0) * 100) / 100
+    const saleBusiness = { ...businessSnapshot }
+    const saleCustomerName = customerName || null
+    const saleCustomerPhone = customerPhone || null
+    const salePaymentMethod = paymentMethod === 'bank' ? 'bank_transfer' : paymentMethod
+    const saleAmountReceived = paymentMethod === 'cash' ? cash : total
+    const saleChange = paymentMethod === 'cash' ? Math.max(0, cash - total) : 0
+    const createdAt = new Date().toISOString()
+    const idempotencyKey = crypto.randomUUID()
+    const result = await supabase.rpc('create_sale', {
+      target_business_id: businessId,
+      cart_items: items.map((item, index) => ({
+        variant_id: item.variantId,
+        quantity: item.quantity,
+        unit_price: item.price,
+        discount_amount: soldItems[index].discount_amount,
+        tax_rate: item.taxRate,
+      })),
+      customer_name: customerName || null,
+      customer_phone: customerPhone || null,
+      customer_email: null,
+      payment_method: salePaymentMethod,
+      amount_received: saleAmountReceived,
+      payment_reference: paymentReference || null,
+      idempotency_key: idempotencyKey,
+    })
+    setBusy(false)
+    if (result.error) {
+      setError(result.error.message)
+      return
+    }
+    const data = result.data as { invoice_id: string; invoice_number: string; duplicate: boolean; grand_total: number }
+    setCompleted({
+      invoiceId: data.invoice_id,
+      invoiceNumber: data.invoice_number,
+      duplicate: data.duplicate,
+      total: data.grand_total,
+      subtotal: saleSubtotal,
+      discount: saleDiscount,
+      tax: saleTax,
+      items: soldItems,
+      business: saleBusiness,
+      paymentMethod: salePaymentMethod,
+      paymentStatus: salePaymentMethod === 'upi' ? 'pending' : 'succeeded',
+      amountReceived: saleAmountReceived,
+      change: saleChange,
+      customerName: saleCustomerName,
+      customerPhone: saleCustomerPhone,
+      createdAt,
+    })
+    clearCart()
+  }
+
+  function downloadInvoice() {
+    if (!completed) return
+    downloadInvoicePdf({
+      business: completed.business,
+      invoiceNumber: completed.invoiceNumber,
+      date: completed.createdAt,
+      customerName: completed.customerName,
+      customerPhone: completed.customerPhone,
+      items: completed.items,
+      subtotal: completed.subtotal,
+      discount: completed.discount,
+      tax: completed.tax,
+      total: completed.total,
+      paymentMethod: completed.paymentMethod,
+      paymentStatus: completed.paymentStatus,
+      amountReceived: completed.amountReceived,
+      change: completed.change,
+    })
+  }
+
+  if (completed) {
+    return (
+      <div className="drawer-layer invoice-layer" role="dialog" aria-modal="true" aria-label="Invoice preview">
+        <button className="drawer-backdrop" onClick={onClose} aria-label="Close invoice" />
+        <aside className="checkout-drawer invoice-drawer">
+          <header className="drawer-header"><div><p className="eyebrow muted">BILL CREATED</p><h2>Invoice preview</h2></div><button className="icon-button" onClick={onClose} aria-label="Close invoice"><X size={18} /></button></header>
+          <div className="invoice-preview-wrap">
+            <article className="invoice-preview">
+              <header className="invoice-preview-head"><div className="invoice-shop-mark">{completed.business.name.slice(0, 1).toUpperCase()}</div><div className="invoice-shop-details"><strong>{completed.business.name}</strong>{completed.business.address && <span>{completed.business.address}</span>}{completed.business.phone && <span>{completed.business.phone}</span>}{completed.business.gstin && <span>GSTIN: {completed.business.gstin}</span>}</div><div className="invoice-number"><span>INVOICE</span><strong>{completed.invoiceNumber}</strong><small>{new Date(completed.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</small></div></header>
+              <section className="invoice-customer"><span>BILLED TO</span><strong>{completed.customerName || 'Walk-in customer'}</strong>{completed.customerPhone && <small>{completed.customerPhone}</small>}</section>
+              <div className="invoice-table-scroll"><table className="invoice-items-table"><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Tax</th><th>Amount</th></tr></thead><tbody>{completed.items.map((item, index) => <tr key={`${item.product_name}-${index}`}><td><strong>{item.product_name}</strong>{item.variant_name && <small>{item.variant_name}</small>}{item.sku && <small>SKU {item.sku}</small>}{item.discount_amount > 0 && <small>Discount {formatCurrency(item.discount_amount)}</small>}</td><td>{item.quantity}</td><td>{formatCurrency(item.unit_price)}</td><td>{item.tax_rate}%</td><td>{formatCurrency(item.line_total)}</td></tr>)}</tbody></table></div>
+              <section className="invoice-totals"><div><span>Subtotal</span><strong>{formatCurrency(completed.subtotal)}</strong></div>{completed.discount > 0 && <div className="invoice-discount"><span>Discount</span><strong>− {formatCurrency(completed.discount)}</strong></div>}<div><span>Tax</span><strong>{formatCurrency(completed.tax)}</strong></div><div className="invoice-grand-total"><span>Total payable</span><strong>{formatCurrency(completed.total)}</strong></div></section>
+              <section className="invoice-payment"><span>PAYMENT</span><strong>{completed.paymentMethod.replace('_', ' ').toUpperCase()}</strong><small className={completed.paymentStatus === 'pending' ? 'payment-pending' : 'payment-paid'}>{completed.paymentStatus === 'pending' ? 'Awaiting provider confirmation' : 'Payment recorded'}</small>{completed.paymentMethod === 'cash' && <><div><span>Cash received</span><b>{formatCurrency(completed.amountReceived)}</b></div>{completed.change > 0 && <div><span>Change returned</span><b>{formatCurrency(completed.change)}</b></div>}</>}</section>
+              <footer className="invoice-preview-footer">Thank you for your business.</footer>
+            </article>
+          </div>
+          <footer className="checkout-footer invoice-actions"><button className="button button-secondary" onClick={() => window.print()}><Printer size={15} /> Print</button><button className="button button-primary" onClick={downloadInvoice}>Download PDF <ArrowRight size={15} /></button></footer>
+        </aside>
+      </div>
+    )
+  }
+
+  return (
+    <div className="drawer-layer" role="dialog" aria-modal="true" aria-label="Checkout">
+      <button className="drawer-backdrop" onClick={onClose} aria-label="Close checkout" />
+      <aside className="checkout-drawer">
+        <header className="drawer-header"><div><p className="eyebrow muted">CHECKOUT</p><h2>Complete the payment</h2></div><button className="icon-button" onClick={onClose} aria-label="Close checkout"><X size={18} /></button></header>
+        <form id="checkout-submit" className="checkout-form" onSubmit={submit}>
+          {error && <div className="form-message form-error checkout-error">{error}</div>}
+          <section className="checkout-section"><h3>Customer details</h3><div className="walk-in-row"><button type="button" className="walk-in-button active"><Check size={13} /> Walk-in customer</button><span>Customer details are optional</span></div><div className="checkout-fields"><label>Mobile number<input inputMode="tel" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="+91 98765 43210" /></label><label>Customer name<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="Optional" /></label></div></section>
+          <section className="checkout-section"><h3>Payment method</h3><div className="payment-options"><PaymentOption active={paymentMethod === 'cash'} icon={<Banknote size={19} />} title="Cash" subtitle="Pay at counter" onClick={() => setPaymentMethod('cash')} /><PaymentOption active={paymentMethod === 'upi'} icon={<Smartphone size={19} />} title="UPI" subtitle="QR or app" onClick={() => setPaymentMethod('upi')} /><PaymentOption active={paymentMethod === 'card'} icon={<WalletCards size={19} />} title="Card" subtitle="Debit or credit" onClick={() => setPaymentMethod('card')} /><PaymentOption active={paymentMethod === 'bank'} icon={<Banknote size={19} />} title="Bank" subtitle="Transfer" onClick={() => setPaymentMethod('bank')} /></div></section>
+          {paymentMethod === 'cash' && <section className="cash-section"><div><span>Amount payable</span><strong>{formatCurrency(total)}</strong></div><label>Cash received<input type="number" min={total} step="0.01" value={cashReceived} onChange={(event) => setCashReceived(event.target.value)} placeholder={total.toFixed(2)} /></label><div className={balance >= 0 ? 'change-box positive' : 'change-box'}><span>Balance to return</span><strong>{formatCurrency(Math.max(0, balance))}</strong></div></section>}
+          {paymentMethod === 'upi' && <div className="upi-confirmation">{upiId ? <QRCodeSVG value={`upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('Ledgerly Shop')}&am=${total.toFixed(2)}&cu=INR`} size={96} /> : <span className="upi-empty"><Smartphone size={22} /></span>}<div><strong>UPI verification required</strong><p>{upiId ? `Pay to ${upiId}` : 'Add a configured UPI ID in Settings before requesting customer payment.'}</p><label>Payment reference<input value={paymentReference} onChange={(event) => setPaymentReference(event.target.value)} placeholder="UPI transaction / UTR" /></label></div></div>}
+          {paymentMethod !== 'cash' && paymentMethod !== 'upi' && <div className="payment-notice"><WalletCards size={18} /><span><strong>Manual confirmation</strong> Record this payment only after the provider or bank confirms it.</span></div>}
+        </form>
+        <footer className="checkout-footer"><button type="button" className="button button-secondary" onClick={onClose}><ArrowLeft size={16} /> Back to cart</button><button type="submit" form="checkout-submit" className="button button-primary" disabled={busy || (paymentMethod === 'cash' && (cash < total))}>{busy ? 'Processing…' : 'Confirm payment'} <Check size={16} /></button></footer>
+      </aside>
+    </div>
+  )
+}
+
+function PaymentOption({ active, icon, title, subtitle, onClick }: { active: boolean; icon: ReactNode; title: string; subtitle: string; onClick: () => void }) {
+  return <button type="button" className={active ? 'payment-option active' : 'payment-option'} onClick={onClick}><span className="payment-icon">{icon}</span><span><strong>{title}</strong><small>{subtitle}</small></span>{active && <Check size={14} />}</button>
+}
+
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value)
+}
