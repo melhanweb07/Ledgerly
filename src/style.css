@@ -384,6 +384,36 @@ a { color: inherit; text-decoration: none; }
 .settings-grid textarea { height: 70px; resize: vertical; padding-top: 8px; }
 .settings-grid small { color: #9aa29b; font-size: 8px; font-weight: 400; }
 .full-field { grid-column: 1 / -1; }
+.settings-help { margin: -7px 0 14px; color: #89928a; font-size: 9px; line-height: 1.6; }
+.share-enable { display: flex !important; flex-direction: row; align-items: flex-start; gap: 9px !important; padding: 11px; border: 1px solid #e6ebe5; border-radius: 8px; background: #fafbfa; }
+.share-enable input { flex: 0 0 auto; width: 16px; height: 16px; margin: 0; accent-color: #287c54; }
+.share-enable span { display: grid; gap: 4px; }
+.share-enable strong { color: #4b554c; font-size: 9px; }
+.share-enable small { line-height: 1.5; }
+.shop-share-card { display: grid; grid-template-columns: minmax(140px, 220px) 1fr; overflow: hidden; max-width: 650px; margin-top: 14px; border: 1px solid #e5eae4; border-radius: 11px; background: #fff; }
+.shop-share-card > img { width: 100%; height: 100%; min-height: 160px; max-height: 210px; object-fit: cover; background: #f0f4ef; }
+.shop-share-copy { display: grid; align-content: center; gap: 7px; padding: 16px; }
+.shop-share-copy > span { color: #78907c; font-size: 8px; font-weight: 800; letter-spacing: 1px; }
+.shop-share-copy h3 { margin: 0; color: #364238; font: 800 17px Manrope,sans-serif; }
+.shop-share-copy p { margin: 0; color: #737d74; font-size: 9px; line-height: 1.6; }
+.shop-share-copy small { overflow-wrap: anywhere; color: #9ba39c; font-size: 8px; }
+.shop-share-actions { display: flex; gap: 8px; margin-top: 12px; }
+.shop-share-actions .button { min-height: 36px; padding-inline: 12px; font-size: 9px; }
+.shop-share-settings > .form-message { margin-top: 10px; }
+.public-shop-page { min-height: 100vh; padding: 0 20px 50px; background: #f5f7f4; }
+.public-shop-page > header { display: flex; align-items: center; justify-content: space-between; max-width: 920px; height: 70px; margin: 0 auto 30px; color: #8b948c; font-size: 10px; }
+.public-shop-page > header a { display: flex; align-items: center; gap: 8px; color: #405047; font-size: 13px; font-weight: 800; text-decoration: none; }
+.public-shop-page .brand-mark { width: 30px; height: 30px; }
+.public-shop-card { overflow: hidden; max-width: 720px; margin: 0 auto; border: 1px solid #e3e9e2; border-radius: 18px; background: #fff; box-shadow: 0 14px 40px #26362812; }
+.public-shop-card > img { display: block; width: 100%; max-height: 420px; object-fit: cover; background: #eef3ed; }
+.public-shop-card > div { padding: 24px; }
+.public-shop-card .eyebrow { margin: 0 0 7px; }
+.public-shop-card h1 { margin: 0 0 10px; color: #364238; font: 800 28px Manrope,sans-serif; }
+.public-shop-card > div > p:last-child { margin: 0; color: #737d74; font-size: 12px; line-height: 1.7; white-space: pre-wrap; }
+.public-shop-state { display: grid; justify-items: center; align-content: center; gap: 10px; min-height: 100vh; padding: 24px; color: #747d75; text-align: center; background: #f5f7f4; }
+.public-shop-state h1 { margin: 0; color: #414941; font: 800 20px Manrope,sans-serif; }
+.public-shop-state p { margin: 0; max-width: 420px; font-size: 11px; }
+.public-shop-state a { color: #287c54; font-size: 11px; font-weight: 700; }
 .settings-card footer { display: flex; justify-content: flex-end; padding: 12px 18px; }
 .settings-card > .form-message { margin: 12px 18px 0; }
 .module-header-actions { display: flex; align-items: center; gap: 8px; }
@@ -420,6 +450,9 @@ a { color: inherit; text-decoration: none; }
   .module-toolbar { overflow-x: auto; }
   .module-search { flex: 0 0 220px; }
   .editor-grid,.settings-grid { grid-template-columns: 1fr; }
+  .shop-share-card { grid-template-columns: 1fr; }
+  .shop-share-card > img { height: 180px; min-height: 180px; }
+  .shop-share-actions { flex-wrap: wrap; }
   .variant-editor { grid-column: 1; padding: 9px; }
   .variant-editor-heading { align-items: flex-start; }
   .variant-editor-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px; }

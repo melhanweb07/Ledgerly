@@ -9,6 +9,7 @@ import {
 import { useAuth } from './auth/AuthProvider'
 import { supabase, supabaseConfigured } from './lib/supabase'
 import BillingPage from './components/BillingPage'
+import PublicShopPage from './components/PublicShopPage'
 import SuperAdminPage from './components/SuperAdminPage'
 import { CustomersPage, ProductsPage, ReportsPage, SettingsPage, TransactionsPage } from './components/WorkspaceModules'
 
@@ -59,18 +60,20 @@ function App() {
   if (loading) return <LoadingScreen />
 
   const isPublicRoute = location.pathname === '/login' || location.pathname === '/signup'
-  if (!user && !isPublicRoute) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  const isPublicShopRoute = location.pathname.startsWith('/shop/')
+  if (!user && !isPublicRoute && !isPublicShopRoute) return <Navigate to="/login" replace state={{ from: location.pathname }} />
   if (user && isPublicRoute) return <Navigate to="/app" replace />
-  if (!user) return <Routes><Route path="/signup" element={<AuthPage mode="signup" />} /><Route path="*" element={<AuthPage mode="login" />} /></Routes>
+  if (!user) return <Routes><Route path="/signup" element={<AuthPage mode="signup" />} /><Route path="/shop/:businessId" element={<PublicShopPage />} /><Route path="*" element={<AuthPage mode="login" />} /></Routes>
   if (workspaceLoading) return <LoadingScreen />
   if (workspaceError) return <ErrorScreen title="Could not load your workspace" message={workspaceError} />
-  if (!member && location.pathname !== '/setup' && location.pathname !== '/super-admin') return <Navigate to="/setup" replace />
+  if (!member && location.pathname !== '/setup' && location.pathname !== '/super-admin' && !isPublicShopRoute) return <Navigate to="/setup" replace />
   if (member && location.pathname === '/setup') return <Navigate to="/app" replace />
 
   return (
     <Routes>
       <Route path="/setup" element={<SetupPage onCreated={() => window.location.assign('/app')} />} />
       <Route path="/super-admin" element={<SuperAdminPage />} />
+      <Route path="/shop/:businessId" element={<PublicShopPage />} />
       <Route path="/app/*" element={<Workspace member={member} />} />
       <Route path="*" element={<Navigate to="/app" replace />} />
     </Routes>

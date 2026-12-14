@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import {
-  ArrowRight, BarChart3, Boxes, Check, Download, Edit3, Filter,
-  Plus, Printer, Search, ShoppingBag, Tag, Trash2, Users,
+  ArrowRight, BarChart3, Boxes, Check, Copy, Download, Edit3, Filter,
+  Plus, Printer, Search, Share2, ShoppingBag, Tag, Trash2, Users,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { downloadInvoicePdf, type InvoiceLine } from '../lib/invoicePdf'
@@ -395,31 +395,50 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
   const [address, setAddress] = useState('')
   const [phone, setPhone] = useState('')
   const [gstin, setGstin] = useState('')
+  const [shareDescription, setShareDescription] = useState('')
+  const [shareImageUrl, setShareImageUrl] = useState('')
+  const [shareEnabled, setShareEnabled] = useState(false)
   const [upiId, setUpiId] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [shareMessage, setShareMessage] = useState('')
+  const [shareSettingsSaved, setShareSettingsSaved] = useState(false)
+  const shareUrl = `${window.location.origin}/shop/${businessId}`
+  const previewImage = shareImageUrl.trim() || `${window.location.origin}/pwa-icon.svg`
+
   useEffect(() => {
     if (!supabase) return
-    void supabase.from('businesses').select('name,address,phone,gstin').eq('id', businessId).maybeSingle().then(({ data }) => {
+    void supabase.from('businesses').select('name,address,phone,gstin,share_description,share_image_url,share_enabled').eq('id', businessId).maybeSingle().then(({ data }) => {
       if (data) {
         setName(data.name)
         setAddress(data.address ?? '')
         setPhone(data.phone ?? '')
         setGstin(data.gstin ?? '')
+        setShareDescription(data.share_description ?? '')
+        setShareImageUrl(data.share_image_url ?? '')
+        setShareEnabled(data.share_enabled ?? false)
+        setShareSettingsSaved(true)
       }
     })
   }, [businessId])
+
   async function save(event: FormEvent) {
     event.preventDefault()
     if (!supabase) return
     setBusy(true)
     setMessage('')
-    const { error } = await supabase.from('businesses').update({ name, address, phone, gstin }).eq('id', businessId)
+    const { error } = await supabase.from('businesses').update({
+      name, address, phone, gstin,
+      share_description: shareDescription.trim() || null,
+      share_image_url: shareImageUrl.trim() || null,
+      share_enabled: shareEnabled,
+    }).eq('id', businessId)
     if (error) {
       setMessage(error.message)
       setBusy(false)
       return
     }
+    setShareSettingsSaved(true)
 
     const { error: paymentError } = await supabase.from('payment_methods').upsert({
         business_id: businessId, method: 'upi', label: 'UPI', is_enabled: Boolean(upiId),
@@ -428,5 +447,54 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
     setMessage(paymentError?.message ?? 'Business settings saved.')
     setBusy(false)
   }
-  return <div className="module-page"><div className="module-header"><div><p className="eyebrow muted">BUSINESS</p><h1>Settings</h1><p>Keep your shop and invoice details accurate.</p></div></div><form className="settings-card" onSubmit={save}><section><h2>Business profile</h2><div className="settings-grid"><label>Business name<input value={name} onChange={(event) => setName(event.target.value)} required /></label><label>Phone number<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label className="full-field">Address<textarea value={address} onChange={(event) => setAddress(event.target.value)} /></label><label>GSTIN<input value={gstin} onChange={(event) => setGstin(event.target.value)} /></label></div></section><section><h2>Payment methods</h2><div className="settings-grid"><label>UPI ID<input value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="shop@bank" /><small>Used to form a customer payment QR. Display alone does not confirm payment.</small></label></div></section>{message && <div className={message.includes('saved') ? 'form-message form-success' : 'form-message form-error'}>{message}</div>}<footer><button className="button button-primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'} <Check size={15} /></button></footer></form></div>
+
+  async function shareShop() {
+    setShareMessage('')
+    if (!shareEnabled) {
+      setShareMessage('Enable public shop sharing and save settings before sharing.')
+      return
+    }
+    if (!shareSettingsSaved) {
+      setShareMessage('Save your shop details before sharing the link.')
+      return
+    }
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: name, text: shareDescription, url: shareUrl })
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(shareUrl)
+        setShareMessage('Shop link copied. Paste it into the app where you want to share.')
+      } else {
+        setShareMessage(`Copy this shop link: ${shareUrl}`)
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      setShareMessage(error instanceof Error ? error.message : 'Could not open the share options.')
+    }
+  }
+
+  async function copyShopLink() {
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+      setShareMessage('Shop link copied.')
+    } catch {
+      setShareMessage(`Copy this shop link: ${shareUrl}`)
+    }
+  }
+
+  return <div className="module-page"><div className="module-header"><div><p className="eyebrow muted">BUSINESS</p><h1>Settings</h1><p>Keep your shop and invoice details accurate.</p></div></div><form className="settings-card" onSubmit={save}>
+    <section><h2>Business profile</h2><div className="settings-grid"><label>Business name<input value={name} onChange={(event) => { setName(event.target.value); setShareSettingsSaved(false) }} required /></label><label>Phone number<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label className="full-field">Address<textarea value={address} onChange={(event) => setAddress(event.target.value)} /></label><label>GSTIN<input value={gstin} onChange={(event) => setGstin(event.target.value)} /></label></div></section>
+    <section className="shop-share-settings"><div><h2>Public shop preview</h2><p className="settings-help">Add an image and description that appear when customers share your shop link on messaging and social apps.</p></div>
+      <div className="settings-grid"><label className="full-field">Shop description<textarea value={shareDescription} onChange={(event) => { setShareDescription(event.target.value); setShareSettingsSaved(false) }} maxLength={300} placeholder="Tell customers what makes your shop special." /><small>{shareDescription.length}/300 characters</small></label>
+        <label className="full-field">Preview image URL<input type="url" value={shareImageUrl} onChange={(event) => { setShareImageUrl(event.target.value); setShareSettingsSaved(false) }} placeholder="https://example.com/shop-image.jpg" /><small>Use a public HTTPS image URL so social apps can display it.</small></label>
+        <label className="share-enable"><input type="checkbox" checked={shareEnabled} onChange={(event) => { setShareEnabled(event.target.checked); setShareSettingsSaved(false) }} /><span><strong>Enable public shop sharing</strong><small>Anyone with the link can see your shop name, description, and preview image.</small></span></label>
+      </div>
+      <article className="shop-share-card"><img src={previewImage} alt="" onError={(event) => { event.currentTarget.src = `${window.location.origin}/pwa-icon.svg` }} /><div className="shop-share-copy"><span>SHOP PREVIEW</span><h3>{name || 'Your shop name'}</h3><p>{shareDescription || 'Your shop description will appear here when shared.'}</p><small>{shareUrl}</small></div></article>
+      <div className="shop-share-actions"><button type="button" className="button button-secondary" onClick={() => void copyShopLink()} disabled={!shareEnabled || !shareSettingsSaved || busy}><Copy size={14} /> Copy shop link</button><button type="button" className="button button-primary" onClick={() => void shareShop()} disabled={!shareEnabled || !shareSettingsSaved || busy}><Share2 size={14} /> Share shop</button></div>
+      {shareMessage && <div className="form-message form-success" role="status">{shareMessage}</div>}
+    </section>
+    <section><h2>Payment methods</h2><div className="settings-grid"><label>UPI ID<input value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="shop@bank" /><small>Used to form a customer payment QR. Display alone does not confirm payment.</small></label></div></section>
+    {message && <div className={message.includes('saved') ? 'form-message form-success' : 'form-message form-error'}>{message}</div>}
+    <footer><button className="button button-primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'} <Check size={15} /></button></footer>
+  </form></div>
 }
