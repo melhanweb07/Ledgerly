@@ -9,7 +9,6 @@ import { useCartStore, type CartItem } from '../store/cartStore'
 import { downloadInvoicePdf, type InvoiceLine } from '../lib/invoicePdf'
 
 type Category = { id: string; name: string }
-type InventoryRow = { quantity: number; low_stock_threshold: number }
 type VariantRow = {
   id: string
   name: string
@@ -19,7 +18,6 @@ type VariantRow = {
   selling_price: number
   purchase_price: number | null
   is_active: boolean
-  inventory: InventoryRow[] | null
 }
 type ProductRow = {
   id: string
@@ -30,7 +28,6 @@ type ProductRow = {
   unit: string
   tax_rate: number
   is_active: boolean
-  track_inventory: boolean
   category_id: string | null
   image_url: string | null
   categories: { id: string; name: string } | null
@@ -63,7 +60,7 @@ export default function BillingPage({ businessId, businessName }: Props) {
     void Promise.all([
       supabase
         .from('products')
-        .select('id,name,description,sku,selling_price,unit,tax_rate,is_active,track_inventory,category_id,image_url,categories(id,name),product_variants(id,name,unit,sku,barcode,selling_price,purchase_price,is_active,inventory(quantity,low_stock_threshold))')
+        .select('id,name,description,sku,selling_price,unit,tax_rate,is_active,category_id,image_url,categories(id,name),product_variants(id,name,unit,sku,barcode,selling_price,purchase_price,is_active)')
         .eq('business_id', businessId)
         .eq('is_active', true)
         .order('created_at', { ascending: false }),
@@ -109,8 +106,6 @@ export default function BillingPage({ businessId, businessName }: Props) {
   }, [products, search, category, sort])
 
   function addProduct(product: ProductRow, variant: VariantRow | null) {
-    const inventory = variant?.inventory?.[0]
-    const stock = product.track_inventory ? (inventory?.quantity ?? 0) : null
     const item: Omit<CartItem, 'quantity'> = {
       key: `${product.id}:${variant?.id ?? 'base'}`,
       productId: product.id,
@@ -121,7 +116,7 @@ export default function BillingPage({ businessId, businessName }: Props) {
       sku: variant?.sku ?? product.sku,
       price: variant ? Number(variant.selling_price) : Number(product.selling_price),
       taxRate: Number(product.tax_rate),
-      stock,
+      stock: null,
       imageUrl: product.image_url,
     }
     addItem(item)
@@ -171,16 +166,12 @@ function ProductCard({ product, onAdd }: { product: ProductRow; onAdd: (product:
   const variants = product.product_variants?.filter((variant) => variant.is_active) ?? []
   const [selectedVariantId, setSelectedVariantId] = useState(variants[0]?.id ?? '')
   const selectedVariant = variants.find((variant) => variant.id === selectedVariantId) ?? null
-  const inventory = selectedVariant?.inventory?.[0]
-  const stock = product.track_inventory ? (inventory?.quantity ?? 0) : null
-  const outOfStock = stock !== null && stock <= 0
   const price = selectedVariant ? Number(selectedVariant.selling_price) : Number(product.selling_price)
 
   return (
     <article className="product-card">
       <div className="product-image">
         {product.image_url ? <img src={product.image_url} alt="" /> : <div className="product-image-placeholder"><ShoppingBag size={27} /></div>}
-        {outOfStock ? <span className="stock-badge stock-out">Out of stock</span> : stock !== null && stock <= (inventory?.low_stock_threshold ?? 5) ? <span className="stock-badge stock-low">Low stock</span> : null}
       </div>
       <div className="product-card-body">
         <span className="product-category">{product.categories?.name ?? 'Uncategorized'}</span>
@@ -188,7 +179,7 @@ function ProductCard({ product, onAdd }: { product: ProductRow; onAdd: (product:
         {variants.length > 1 ? (
           <label className="variant-select"><select value={selectedVariantId} onChange={(event) => setSelectedVariantId(event.target.value)}>{variants.map((variant) => <option value={variant.id} key={variant.id}>{variant.name} — {formatCurrency(Number(variant.selling_price))}</option>)}</select><ChevronDown size={13} /></label>
         ) : <p className="product-unit">{selectedVariant?.unit ?? product.unit}</p>}
-        <div className="product-card-footer"><strong>{formatCurrency(price)}</strong><button disabled={outOfStock} onClick={() => onAdd(product, selectedVariant)}><Plus size={16} /> Add</button></div>
+        <div className="product-card-footer"><strong>{formatCurrency(price)}</strong><button onClick={() => onAdd(product, selectedVariant)}><Plus size={16} /> Add</button></div>
       </div>
     </article>
   )

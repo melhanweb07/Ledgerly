@@ -3,12 +3,13 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-r
 import {
   ArrowDownLeft, ArrowRight, BarChart3, Bell, Boxes, Building2, Check, ChevronDown,
   CircleHelp, CreditCard, FileText, LayoutDashboard, LockKeyhole, LogOut, Menu,
-  PackagePlus, Settings2, ShieldCheck, ShoppingBag, Sparkles, Store, Users,
+  Settings2, ShieldCheck, ShoppingBag, Sparkles, Store, Users,
   X,
 } from 'lucide-react'
 import { useAuth } from './auth/AuthProvider'
 import { supabase, supabaseConfigured } from './lib/supabase'
 import BillingPage from './components/BillingPage'
+import SuperAdminPage from './components/SuperAdminPage'
 import { CustomersPage, ProductsPage, ReportsPage, SettingsPage, TransactionsPage } from './components/WorkspaceModules'
 
 type Member = {
@@ -63,12 +64,13 @@ function App() {
   if (!user) return <Routes><Route path="/signup" element={<AuthPage mode="signup" />} /><Route path="*" element={<AuthPage mode="login" />} /></Routes>
   if (workspaceLoading) return <LoadingScreen />
   if (workspaceError) return <ErrorScreen title="Could not load your workspace" message={workspaceError} />
-  if (!member && location.pathname !== '/setup') return <Navigate to="/setup" replace />
+  if (!member && location.pathname !== '/setup' && location.pathname !== '/super-admin') return <Navigate to="/setup" replace />
   if (member && location.pathname === '/setup') return <Navigate to="/app" replace />
 
   return (
     <Routes>
       <Route path="/setup" element={<SetupPage onCreated={() => window.location.assign('/app')} />} />
+      <Route path="/super-admin" element={<SuperAdminPage />} />
       <Route path="/app/*" element={<Workspace member={member} />} />
       <Route path="*" element={<Navigate to="/app" replace />} />
     </Routes>
@@ -84,6 +86,7 @@ function ErrorScreen({ title, message }: { title: string; message: string }) {
 }
 
 function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
+  const location = useLocation()
   const [isSignup, setIsSignup] = useState(mode === 'signup')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -113,7 +116,8 @@ function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
       setNotice('Check your email to confirm your account, then sign in to create your business workspace.')
       return
     }
-    window.location.assign('/app')
+    const requestedPath = (location.state as { from?: string } | null)?.from
+    window.location.assign(requestedPath?.startsWith('/') && !requestedPath.startsWith('//') ? requestedPath : '/app')
   }
 
   return (
@@ -203,8 +207,18 @@ function Workspace({ member }: { member: Member | null }) {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const [authActionError, setAuthActionError] = useState('')
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
   const business = member?.businesses
   const displayName = user?.user_metadata.full_name || user?.email?.split('@')[0] || 'Team member'
+
+  useEffect(() => {
+    let active = true
+    if (!supabase) return
+    void supabase.rpc('is_platform_admin').then(({ data, error }) => {
+      if (active && !error) setIsPlatformAdmin(Boolean(data))
+    })
+    return () => { active = false }
+  }, [user?.id])
 
   async function signOut() {
     if (supabase) {
@@ -224,6 +238,7 @@ function Workspace({ member }: { member: Member | null }) {
         <button className="business-switcher"><span className="business-avatar">{business?.name.slice(0, 1).toUpperCase() || 'L'}</span><span className="business-info"><strong>{business?.name || 'Your business'}</strong><small>{member?.role === 'owner' ? 'Owner workspace' : 'Business workspace'}</small></span><ChevronDown size={15} /></button>
         <nav className="main-nav" aria-label="Main navigation">
           {navigation.map((group) => <div className="nav-group" key={group.title}><span className="nav-heading">{group.title}</span>{group.items.map(({ label, path, icon: Icon }) => <Link key={path} to={path} onClick={() => setMenuOpen(false)} className={`nav-link ${location.pathname === path ? 'nav-active' : ''}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span>{label === 'Billing' && <span className="nav-new">POS</span>}</Link>)}</div>)}
+          {isPlatformAdmin && <div className="nav-group"><span className="nav-heading">Platform</span><Link to="/super-admin" onClick={() => setMenuOpen(false)} className={`nav-link ${location.pathname === '/super-admin' ? 'nav-active' : ''}`}><ShieldCheck size={18} strokeWidth={1.8} /><span>Super Admin</span></Link></div>}
         </nav>
         <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><CircleHelp size={17} /></div><strong>Need a hand?</strong><span>We’re here to help you get started.</span><button>Visit help center <ArrowRight size={13} /></button></div><div className="user-profile"><div className="user-avatar">{displayName.slice(0, 1).toUpperCase()}</div><div className="user-details"><strong>{displayName}</strong><span>{user?.email}</span></div><button className="icon-button" onClick={signOut} aria-label="Sign out"><LogOut size={17} /></button></div></div>
       </aside>
@@ -258,7 +273,7 @@ function pageTitle(path: string) {
 
 function Dashboard({ businessId, businessName, displayName }: { businessId: string; businessName: string; displayName: string }) {
   const navigate = useNavigate()
-  const [metrics, setMetrics] = useState({ sales: 0, bills: 0, products: 0, lowStock: 0 })
+  const [metrics, setMetrics] = useState({ sales: 0, bills: 0, products: 0 })
   const [recent, setRecent] = useState<Array<{ id: string; invoice_number: string; customer_name: string | null; grand_total: number; created_at: string }>>([])
 
   useEffect(() => {
@@ -269,8 +284,7 @@ function Dashboard({ businessId, businessName, displayName }: { businessId: stri
       supabase.from('invoices').select('grand_total,created_at').eq('business_id', businessId).gte('created_at', today.toISOString()),
       supabase.from('invoices').select('id,invoice_number,customer_name,grand_total,created_at').eq('business_id', businessId).order('created_at', { ascending: false }).limit(5),
       supabase.from('products').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('is_active', true),
-      supabase.from('inventory').select('quantity,low_stock_threshold').eq('business_id', businessId),
-    ]).then(([todayResult, recentResult, productResult, inventoryResult]) => {
+    ]).then(([todayResult, recentResult, productResult]) => {
       if (!todayResult.error) {
         const todayInvoices = todayResult.data ?? []
         setMetrics((current) => ({
@@ -281,10 +295,6 @@ function Dashboard({ businessId, businessName, displayName }: { businessId: stri
       }
       if (!recentResult.error) setRecent((recentResult.data ?? []) as typeof recent)
       if (!productResult.error) setMetrics((current) => ({ ...current, products: productResult.count ?? 0 }))
-      if (!inventoryResult.error) {
-        const low = (inventoryResult.data ?? []).filter((row) => Number(row.quantity) <= Number(row.low_stock_threshold)).length
-        setMetrics((current) => ({ ...current, lowStock: low }))
-      }
     })
   }, [businessId])
 
@@ -297,7 +307,6 @@ function Dashboard({ businessId, businessName, displayName }: { businessId: stri
         <MetricCard label="Today’s sales" value={new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(metrics.sales)} icon={<ArrowDownLeft size={17} />} detail={metrics.sales ? 'Recorded today' : 'Sales will appear here'} />
         <MetricCard label="Bills created" value={String(metrics.bills)} icon={<FileText size={17} />} detail={metrics.bills ? 'Created today' : 'Ready for your first bill'} />
         <MetricCard label="Products" value={String(metrics.products)} icon={<Boxes size={17} />} detail={metrics.products ? 'Active catalog items' : 'Add products to get started'} />
-        <MetricCard label="Low stock" value={String(metrics.lowStock)} icon={<PackagePlus size={17} />} detail={metrics.lowStock ? 'Needs attention' : 'Inventory status at a glance'} />
       </section>
       <section className="activity-card"><div className="activity-header"><div><h2>Recent activity</h2><p>Your latest business transactions will appear here.</p></div><button className="text-button" onClick={() => navigate('/app/transactions')}>View all <ArrowRight size={14} /></button></div>{recent.length === 0 ? <div className="empty-activity"><span className="empty-icon"><FileText size={22} /></span><strong>It’s a fresh start.</strong><span>When you create your first bill, you’ll find it here.</span><button onClick={() => navigate('/app/billing')}>Create your first bill <ArrowRight size={14} /></button></div> : <div className="recent-list">{recent.map((invoice) => <button key={invoice.id} onClick={() => navigate('/app/transactions')}><span className="recent-icon"><FileText size={15} /></span><span><strong>{invoice.invoice_number}</strong><small>{invoice.customer_name || 'Walk-in customer'} · {new Date(invoice.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</small></span><b>{new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(invoice.grand_total)}</b></button>)}</div>}</section>
       <footer className="dashboard-footer"><span>Made for the way you work.</span><span><ShieldCheck size={14} /> Your data is securely separated by business</span></footer>

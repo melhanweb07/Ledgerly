@@ -8,6 +8,22 @@ import { downloadInvoicePdf, type InvoiceLine } from '../lib/invoicePdf'
 
 export type ModuleProps = { businessId: string; businessName: string }
 
+type VariantDraft = {
+  id: string | null
+  name: string
+  sku: string
+  sellingPrice: string
+  purchasePrice: string
+}
+
+const createVariantDraft = (): VariantDraft => ({
+  id: null,
+  name: '',
+  sku: '',
+  sellingPrice: '',
+  purchasePrice: '',
+})
+
 const money = (value: number) => new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR', maximumFractionDigits: 2,
 }).format(value)
@@ -16,7 +32,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
   type Product = {
     id: string; name: string; sku: string | null; selling_price: number;
     purchase_price: number | null; unit: string; tax_rate: number;
-    is_active: boolean; track_inventory: boolean; category_id: string | null;
+    is_active: boolean; category_id: string | null;
   }
   type Category = { id: string; name: string; is_active: boolean }
   const [products, setProducts] = useState<Product[]>([])
@@ -26,6 +42,9 @@ export function ProductsPage({ businessId }: ModuleProps) {
   const [search, setSearch] = useState('')
   const [editor, setEditor] = useState(false)
   const [editing, setEditing] = useState<Product | null>(null)
+  const [variantDrafts, setVariantDrafts] = useState<VariantDraft[]>([createVariantDraft()])
+  const [originalVariantIds, setOriginalVariantIds] = useState<string[]>([])
+  const [saving, setSaving] = useState(false)
   const [categoryManager, setCategoryManager] = useState(false)
   const [categoryName, setCategoryName] = useState('')
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
@@ -38,7 +57,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
     setLoading(true)
     setError('')
     const [productResult, categoryResult] = await Promise.all([
-      supabase.from('products').select('id,name,sku,selling_price,purchase_price,unit,tax_rate,is_active,track_inventory,category_id').eq('business_id', businessId).order('name'),
+      supabase.from('products').select('id,name,sku,selling_price,purchase_price,unit,tax_rate,is_active,category_id').eq('business_id', businessId).order('name'),
       supabase.from('categories').select('id,name,is_active').eq('business_id', businessId).order('sort_order'),
     ])
     if (productResult.error) setError(productResult.error.message)
@@ -50,60 +69,139 @@ export function ProductsPage({ businessId }: ModuleProps) {
 
   useEffect(() => { void load() }, [businessId])
 
+  async function openEditor(product?: Product) {
+    setError('')
+    setEditing(product ?? null)
+    setSelectedCategoryId(product?.category_id ?? '')
+    if (!product) {
+      setOriginalVariantIds([])
+      setVariantDrafts([createVariantDraft()])
+      setEditor(true)
+      return
+    }
+
+    if (!supabase) return
+    const { data, error: variantError } = await supabase
+      .from('product_variants')
+      .select('id,name,sku,selling_price,purchase_price,is_active')
+      .eq('business_id', businessId)
+      .eq('product_id', product.id)
+      .eq('is_active', true)
+      .order('created_at')
+    if (variantError) {
+      setError(variantError.message)
+      return
+    }
+    const variants = (data ?? []) as Array<{
+      id: string
+      name: string
+      sku: string | null
+      selling_price: number
+      purchase_price: number | null
+    }>
+    setOriginalVariantIds(variants.map((variant) => variant.id))
+    setVariantDrafts(variants.length
+      ? variants.map((variant) => ({
+          id: variant.id,
+          name: variant.name,
+          sku: variant.sku ?? '',
+          sellingPrice: String(variant.selling_price),
+          purchasePrice: variant.purchase_price === null ? '' : String(variant.purchase_price),
+        }))
+      : [{
+        ...createVariantDraft(),
+        name: product.unit,
+        sku: product.sku ?? '',
+        sellingPrice: String(product.selling_price),
+        purchasePrice: product.purchase_price === null ? '' : String(product.purchase_price),
+      }])
+    setEditor(true)
+  }
+
+  function updateVariant(index: number, patch: Partial<VariantDraft>) {
+    setVariantDrafts((current) => current.map((variant, variantIndex) =>
+      variantIndex === index ? { ...variant, ...patch } : variant))
+  }
+
+  function removeVariant(index: number) {
+    setVariantDrafts((current) => current.filter((_, variantIndex) => variantIndex !== index))
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!supabase) return
     const form = new FormData(event.currentTarget)
+    const variants = variantDrafts.map((variant) => ({
+      ...variant,
+      name: variant.name.trim(),
+      sku: variant.sku.trim(),
+      sellingPrice: Number(variant.sellingPrice),
+      purchasePrice: variant.purchasePrice.trim() === '' ? null : Number(variant.purchasePrice),
+    }))
+    if (variants.length === 0 || variants.some((variant) =>
+      !variant.name || !Number.isFinite(variant.sellingPrice) || variant.sellingPrice < 0 ||
+      (variant.purchasePrice !== null && (!Number.isFinite(variant.purchasePrice) || variant.purchasePrice < 0)))) {
+      setError('Add at least one variant with a name and valid price.')
+      return
+    }
+    setSaving(true)
     const payload = {
       business_id: businessId,
       name: String(form.get('name')).trim(),
-      sku: String(form.get('sku')).trim() || null,
+      sku: variants[0].sku || null,
       category_id: selectedCategoryId || null,
-      selling_price: Number(form.get('selling_price')),
-      purchase_price: form.get('purchase_price') === '' ? null : Number(form.get('purchase_price')),
-      unit: String(form.get('unit')),
+      selling_price: variants[0].sellingPrice,
+      purchase_price: variants[0].purchasePrice,
+      unit: variants[0].name,
       tax_rate: Number(form.get('tax_rate')),
-      track_inventory: form.get('track_inventory') === 'on',
+      track_inventory: false,
       is_active: true,
     }
     const result = editing
-      ? await supabase.from('products').update(payload).eq('id', editing.id).eq('business_id', businessId)
+      ? await supabase.from('products').update(payload).eq('id', editing.id).eq('business_id', businessId).select('id').single()
       : await supabase.from('products').insert(payload).select('id').single()
-    if (result.error) setError(result.error.message)
-    else {
-      const productId = editing?.id ?? ('data' in result ? (result.data as { id: string } | null)?.id : undefined)
-      if (productId) {
-        const existingVariant = await supabase.from('product_variants').select('id').eq('business_id', businessId).eq('product_id', productId).limit(1).maybeSingle()
-        const variantPayload = {
-          business_id: businessId,
-          product_id: productId,
-          name: payload.unit,
-          unit: payload.unit,
-          sku: payload.sku,
-          selling_price: payload.selling_price,
-          purchase_price: payload.purchase_price,
-          is_active: true,
-        }
-        if (existingVariant.data) {
-          const variantResult = await supabase.from('product_variants').update(variantPayload).eq('id', existingVariant.data.id).eq('business_id', businessId)
-          if (variantResult.error) setError(variantResult.error.message)
-        } else {
-          const variantResult = await supabase.from('product_variants').insert(variantPayload).select('id').single()
-          if (variantResult.error) setError(variantResult.error.message)
-          else if (variantResult.data) {
-            await supabase.from('inventory').insert({
-              business_id: businessId,
-              variant_id: variantResult.data.id,
-              quantity: 0,
-              low_stock_threshold: 5,
-            })
-          }
-        }
-      }
-      setEditor(false)
-      setEditing(null)
-      await load()
+    if (result.error) {
+      setSaving(false)
+      setError(result.error.message)
+      return
     }
+    const productId = result.data.id as string
+    let saveError = ''
+    for (const variant of variants) {
+      const variantPayload = {
+        business_id: businessId,
+        product_id: productId,
+        name: variant.name,
+        unit: variant.name,
+        sku: variant.sku || null,
+        selling_price: variant.sellingPrice,
+        purchase_price: variant.purchasePrice,
+        is_active: true,
+      }
+      const variantResult = variant.id
+        ? await supabase.from('product_variants').update(variantPayload).eq('id', variant.id).eq('business_id', businessId).select('id').single()
+        : await supabase.from('product_variants').insert(variantPayload).select('id').single()
+      if (variantResult.error) {
+        saveError = variantResult.error.message
+        break
+      }
+    }
+    if (!saveError) {
+      const savedVariantIds = variants.map((variant) => variant.id).filter((id): id is string => id !== null)
+      const removedVariantIds = originalVariantIds.filter((id) => !savedVariantIds.includes(id))
+      if (removedVariantIds.length > 0) {
+        const { error: archiveError } = await supabase.from('product_variants')
+          .update({ is_active: false, sku: null, barcode: null })
+          .eq('business_id', businessId)
+          .in('id', removedVariantIds)
+        if (archiveError) saveError = archiveError.message
+      }
+    }
+    setSaving(false)
+    if (saveError) setError(`Product saved, but variant updates were incomplete: ${saveError}`)
+    setEditor(false)
+    setEditing(null)
+    await load()
   }
 
   async function saveCategory(event: FormEvent<HTMLFormElement>) {
@@ -160,15 +258,34 @@ export function ProductsPage({ businessId }: ModuleProps) {
 
   return (
     <div className="module-page">
-      <div className="module-header"><div><p className="eyebrow muted">CATALOG</p><h1>Products</h1><p>Manage what your team can sell.</p></div><div className="module-header-actions"><button className="button button-secondary" onClick={() => { setCategoryError(''); setCategoryManager(true) }}><Tag size={15} /> Categories</button><button className="button button-primary" onClick={() => { setEditing(null); setSelectedCategoryId(''); setEditor(true) }}><Plus size={16} /> Add product</button></div></div>
+      <div className="module-header"><div><p className="eyebrow muted">CATALOG</p><h1>Products</h1><p>Manage what your team can sell.</p></div><div className="module-header-actions"><button className="button button-secondary" onClick={() => { setCategoryError(''); setCategoryManager(true) }}><Tag size={15} /> Categories</button><button className="button button-primary" onClick={() => void openEditor()}><Plus size={16} /> Add product</button></div></div>
       <div className="module-toolbar"><div className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search products or SKU" /></div><button className="module-filter"><Filter size={14} /> All products</button></div>
       {error && <div className="form-message form-error">{error}</div>}
-      <div className="data-card"><table><thead><tr><th>Product</th><th>SKU / barcode</th><th>Unit</th><th>Price</th><th>Stock</th><th>Status</th><th /></tr></thead><tbody>
-        {loading ? <tr><td colSpan={7}><div className="table-loading">Loading catalog…</div></td></tr> :
-          visible.length === 0 ? <tr><td colSpan={7}><div className="table-empty"><Boxes size={24} /><strong>No products yet</strong><span>Add your first product to build this catalog.</span></div></td></tr> :
-            visible.map((product) => <tr key={product.id}><td><strong>{product.name}</strong></td><td>{product.sku ?? '—'}</td><td>{product.unit}</td><td>{money(product.selling_price)}</td><td>{product.track_inventory ? 'Tracked' : 'Not tracked'}</td><td><span className={product.is_active ? 'status-pill paid' : 'status-pill void'}>{product.is_active ? 'Active' : 'Inactive'}</span></td><td><div className="row-actions"><button onClick={() => { setEditing(product); setSelectedCategoryId(product.category_id ?? ''); setEditor(true) }} aria-label={`Edit ${product.name}`}><Edit3 size={14} /></button><button onClick={() => void remove(product)} aria-label={`Delete ${product.name}`}><Trash2 size={14} /></button></div></td></tr>)}
+      <div className="data-card"><table><thead><tr><th>Product</th><th>SKU / barcode</th><th>Unit</th><th>Price</th><th>Status</th><th /></tr></thead><tbody>
+        {loading ? <tr><td colSpan={6}><div className="table-loading">Loading catalog…</div></td></tr> :
+          visible.length === 0 ? <tr><td colSpan={6}><div className="table-empty"><Boxes size={24} /><strong>No products yet</strong><span>Add your first product to build this catalog.</span></div></td></tr> :
+            visible.map((product) => <tr key={product.id}><td><strong>{product.name}</strong></td><td>{product.sku ?? '—'}</td><td>{product.unit}</td><td>{money(product.selling_price)}</td><td><span className={product.is_active ? 'status-pill paid' : 'status-pill void'}>{product.is_active ? 'Active' : 'Inactive'}</span></td><td><div className="row-actions"><button onClick={() => void openEditor(product)} aria-label={`Edit ${product.name}`}><Edit3 size={14} /></button><button onClick={() => void remove(product)} aria-label={`Delete ${product.name}`}><Trash2 size={14} /></button></div></td></tr>)}
       </tbody></table></div>
-      {editor && <div className="modal-layer"><button className="modal-backdrop" onClick={() => setEditor(false)} /><form className="editor-modal" onSubmit={save}><header><div><p className="eyebrow muted">PRODUCT DETAILS</p><h2>{editing ? 'Edit product' : 'Add product'}</h2></div><button type="button" className="icon-button" onClick={() => setEditor(false)}>×</button></header><div className="editor-grid"><label>Product name<input name="name" defaultValue={editing?.name} required /></label><label><span>SKU / barcode <em className="optional-label">Optional</em></span><input name="sku" defaultValue={editing?.sku ?? ''} placeholder="Enter only if you use one" /></label><label>Category<div className="category-select-row"><select name="category" value={selectedCategoryId} onChange={(event) => setSelectedCategoryId(event.target.value)}><option value="">Uncategorized</option>{categories.map((category) => <option value={category.id} key={category.id} disabled={!category.is_active}>{category.name}{category.is_active ? '' : ' (archived)'}</option>)}</select><button type="button" className="inline-add-category" onClick={() => { setCategoryError(''); setCategoryManager(true) }} title="Add a category"><Plus size={15} /></button></div></label><label>Unit<select name="unit" defaultValue={editing?.unit ?? 'piece'}>{['piece','kg','gram','litre','ml','packet','box','dozen','metre','custom'].map((unit) => <option key={unit} value={unit}>{unit}</option>)}</select></label><label>Selling price<input name="selling_price" type="number" min="0" step="0.01" defaultValue={editing?.selling_price ?? ''} required /></label><label>Purchase price<input name="purchase_price" type="number" min="0" step="0.01" defaultValue={editing?.purchase_price ?? ''} /></label><label>GST / tax %<input name="tax_rate" type="number" min="0" max="100" step="0.01" defaultValue={editing?.tax_rate ?? 0} /></label><label className="check-label"><input type="checkbox" name="track_inventory" defaultChecked={editing?.track_inventory ?? true} /> Track inventory</label></div><footer><button type="button" className="button button-secondary" onClick={() => setEditor(false)}>Cancel</button><button className="button button-primary" type="submit">{editing ? 'Save changes' : 'Add product'} <ArrowRight size={15} /></button></footer></form></div>}
+      {editor && <div className="modal-layer"><button className="modal-backdrop" onClick={() => setEditor(false)} /><form className="editor-modal product-editor-modal" onSubmit={save}>
+        <header><div><p className="eyebrow muted">PRODUCT DETAILS</p><h2>{editing ? 'Edit product' : 'Add product'}</h2></div><button type="button" className="icon-button" onClick={() => setEditor(false)}>×</button></header>
+        <div className="editor-grid">
+          <label>Product name<input name="name" defaultValue={editing?.name} maxLength={160} required /></label>
+          <label>Category<div className="category-select-row"><select name="category" value={selectedCategoryId} onChange={(event) => setSelectedCategoryId(event.target.value)}><option value="">Uncategorized</option>{categories.map((category) => <option value={category.id} key={category.id} disabled={!category.is_active}>{category.name}{category.is_active ? '' : ' (archived)'}</option>)}</select><button type="button" className="inline-add-category" onClick={() => { setCategoryError(''); setCategoryManager(true) }} title="Add a category"><Plus size={15} /></button></div></label>
+          <label>GST / tax %<input name="tax_rate" type="number" min="0" max="100" step="0.01" defaultValue={editing?.tax_rate ?? 0} /></label>
+          <section className="variant-editor">
+            <div className="variant-editor-heading"><div><strong>Product variants</strong><span>Add each size or quantity with its own price.</span></div><button type="button" className="button button-secondary" onClick={() => setVariantDrafts((current) => [...current, createVariantDraft()])} disabled={saving}><Plus size={14} /> Add variant</button></div>
+            {variantDrafts.map((variant, index) => <div className="variant-editor-row" key={variant.id ?? `new-${index}`}>
+              <label>Variant / unit<input value={variant.name} onChange={(event) => updateVariant(index, { name: event.target.value })} placeholder="e.g. 1 kg or 1/2 kg" maxLength={100} required /></label>
+              <label>Selling price<input type="number" min="0" step="0.01" value={variant.sellingPrice} onChange={(event) => updateVariant(index, { sellingPrice: event.target.value })} required /></label>
+              <label>Purchase price<input type="number" min="0" step="0.01" value={variant.purchasePrice} onChange={(event) => updateVariant(index, { purchasePrice: event.target.value })} /></label>
+              <label>SKU / barcode <em className="optional-label">Optional</em><input value={variant.sku} onChange={(event) => updateVariant(index, { sku: event.target.value })} placeholder="Optional" /></label>
+              <button type="button" className="icon-button variant-remove" onClick={() => removeVariant(index)} disabled={saving || variantDrafts.length === 1} aria-label={`Remove variant ${variant.name || index + 1}`}><Trash2 size={14} /></button>
+            </div>)}
+            {error && <div className="form-message form-error" role="alert">{error}</div>}
+          </section>
+        </div>
+        <footer><button type="button" className="button button-secondary" onClick={() => setEditor(false)} disabled={saving}>Cancel</button><button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add product'} {!saving && <ArrowRight size={15} />}</button></footer>
+      </form></div>}
       {categoryManager && <div className="modal-layer category-modal-layer"><button className="modal-backdrop" onClick={() => { setCategoryManager(false); setEditingCategory(null); setCategoryName('') }} /><section className="editor-modal category-modal"><header><div><p className="eyebrow muted">PRODUCT ORGANIZATION</p><h2>Manage categories</h2></div><button type="button" className="icon-button" onClick={() => { setCategoryManager(false); setEditingCategory(null); setCategoryName('') }}>×</button></header><form className="category-create-form" onSubmit={saveCategory}><label>{editingCategory ? 'Edit category name' : 'New category'}<div><input value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="e.g. Fresh produce" maxLength={100} required /><button className="button button-primary" disabled={categoryBusy}>{editingCategory ? 'Save' : 'Add'} <Plus size={14} /></button></div></label>{categoryError && <div className="form-message form-error">{categoryError}</div>}{editingCategory && <button type="button" className="text-button" onClick={() => { setEditingCategory(null); setCategoryName(''); setCategoryError('') }}>Cancel edit</button>}</form><div className="category-list">{categories.length === 0 ? <div className="category-list-empty">No categories yet. Add one above.</div> : categories.map((category) => <div className="category-row" key={category.id}><span className="category-row-icon"><Tag size={15} /></span><strong>{category.name}</strong><span className={category.is_active ? 'status-pill paid' : 'status-pill void'}>{category.is_active ? 'Active' : 'Archived'}</span><button type="button" className="icon-button" onClick={() => { setEditingCategory(category); setCategoryName(category.name); setCategoryError('') }} aria-label={`Edit ${category.name}`}><Edit3 size={14} /></button><button type="button" className="category-toggle" onClick={() => void toggleCategory(category)}>{category.is_active ? 'Archive' : 'Restore'}</button></div>)}</div><footer><button type="button" className="button button-secondary" onClick={() => setCategoryManager(false)}>Done</button></footer></section></div>}
     </div>
   )
