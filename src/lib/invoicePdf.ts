@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf'
+import { DEFAULT_INVOICE_DESIGN, parseInvoiceDesign, type InvoiceDesign } from './invoiceDesign'
 
 export type InvoiceLine = {
   product_name: string
@@ -13,7 +14,7 @@ export type InvoiceLine = {
 }
 
 export type InvoicePdfData = {
-  business: { name?: string; address?: string | null; phone?: string | null; gstin?: string | null }
+  business: { name?: string; address?: string | null; phone?: string | null; gstin?: string | null; logo_url?: string | null }
   invoiceNumber: string
   date: string
   customerName: string | null
@@ -27,52 +28,82 @@ export type InvoicePdfData = {
   paymentStatus: string
   amountReceived: number
   change: number
+  design?: InvoiceDesign
 }
 
 const formatMoney = (value: number) =>
   `INR ${Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
+function colorFromHex(hex: string): [number, number, number] {
+  const normalized = /^#[0-9a-f]{6}$/i.test(hex) ? hex.slice(1) : DEFAULT_INVOICE_DESIGN.primaryColor.slice(1)
+  return [
+    Number.parseInt(normalized.slice(0, 2), 16),
+    Number.parseInt(normalized.slice(2, 4), 16),
+    Number.parseInt(normalized.slice(4, 6), 16),
+  ]
+}
+
 export function downloadInvoicePdf(data: InvoicePdfData, printWindow?: Window | null) {
+  const design = parseInvoiceDesign(data.design)
   const pdf = new jsPDF({ unit: 'mm', format: 'a4' })
   const pageWidth = pdf.internal.pageSize.getWidth()
   const pageHeight = pdf.internal.pageSize.getHeight()
   const left = 18
   const right = pageWidth - 18
-  const green: [number, number, number] = [32, 112, 75]
+  const primary = colorFromHex(design.primaryColor)
+  const accent = colorFromHex(design.accentColor)
+  const hasBanner = design.layout === 'banner'
 
-  pdf.setFillColor(...green)
-  pdf.rect(0, 0, pageWidth, 43, 'F')
-  pdf.setTextColor(255, 255, 255)
+  if (hasBanner) {
+    pdf.setFillColor(...primary)
+    pdf.rect(0, 0, pageWidth, 43, 'F')
+  } else if (design.layout === 'classic') {
+    pdf.setFillColor(...primary)
+    pdf.rect(0, 0, pageWidth, 3, 'F')
+  }
+  const headingColor: [number, number, number] = hasBanner ? [255, 255, 255] : [51, 59, 52]
+  pdf.setTextColor(...headingColor)
   pdf.setFont('helvetica', 'bold')
   pdf.setFontSize(19)
   pdf.text(data.business.name || 'Your business', left, 19, { maxWidth: 112 })
   pdf.setFont('helvetica', 'normal')
   pdf.setFontSize(9)
-  const shopLines = [data.business.address, data.business.phone, data.business.gstin ? `GSTIN: ${data.business.gstin}` : null]
+  const shopLines = [
+    data.business.address,
+    data.business.phone,
+    design.showGst && data.business.gstin ? `GSTIN: ${data.business.gstin}` : null,
+  ]
     .filter((line): line is string => Boolean(line))
   if (shopLines.length) pdf.text(shopLines, left, 26, { maxWidth: 110 })
 
   pdf.setFont('helvetica', 'bold')
   pdf.setFontSize(17)
-  pdf.text(data.business.gstin ? 'TAX INVOICE' : 'INVOICE', right, 17, { align: 'right' })
+  pdf.setTextColor(...(hasBanner ? [255, 255, 255] as [number, number, number] : primary))
+  pdf.text(design.title || (design.showGst && data.business.gstin ? 'TAX INVOICE' : 'INVOICE'), right, 17, { align: 'right' })
   pdf.setFont('helvetica', 'normal')
   pdf.setFontSize(9)
   pdf.text(data.invoiceNumber, right, 25, { align: 'right' })
   pdf.text(new Date(data.date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }), right, 32, { align: 'right' })
 
+  if (design.layout !== 'minimal') {
+    pdf.setDrawColor(...primary)
+    pdf.line(left, 43, right, 43)
+  }
   let y = 55
-  pdf.setTextColor(83, 91, 84)
-  pdf.setFont('helvetica', 'bold')
-  pdf.setFontSize(9)
-  pdf.text('BILLED TO', left, y)
-  pdf.setFont('helvetica', 'normal')
-  pdf.setFontSize(10)
-  pdf.text(data.customerName || 'Walk-in customer', left, y + 7)
-  if (data.customerPhone) pdf.text(data.customerPhone, left, y + 13)
+  if (design.showCustomer) {
+    pdf.setTextColor(83, 91, 84)
+    pdf.setFont('helvetica', 'bold')
+    pdf.setFontSize(9)
+    pdf.text('BILLED TO', left, y)
+    pdf.setFont('helvetica', 'normal')
+    pdf.setFontSize(10)
+    pdf.text(data.customerName || 'Walk-in customer', left, y + 7)
+    if (data.customerPhone) pdf.text(data.customerPhone, left, y + 13)
+  }
 
-  const tableTop = y + 25
+  const tableTop = design.showCustomer ? y + 25 : 55
   const columns = { item: left, qty: 119, rate: 139, tax: 161, amount: right }
-  pdf.setFillColor(242, 246, 242)
+  pdf.setFillColor(...accent)
   pdf.roundedRect(left, tableTop, right - left, 10, 1.5, 1.5, 'F')
   pdf.setTextColor(94, 103, 95)
   pdf.setFont('helvetica', 'bold')
@@ -138,9 +169,15 @@ export function downloadInvoicePdf(data: InvoicePdfData, printWindow?: Window | 
     summaryY += 7
   })
 
-  pdf.setFillColor(...green)
-  pdf.roundedRect(summaryLabelX - 3, summaryY, right - summaryLabelX + 3, 15, 2, 2, 'F')
-  pdf.setTextColor(255, 255, 255)
+  if (design.layout !== 'minimal') {
+    pdf.setFillColor(...primary)
+    pdf.roundedRect(summaryLabelX - 3, summaryY, right - summaryLabelX + 3, 15, 2, 2, 'F')
+    pdf.setTextColor(255, 255, 255)
+  } else {
+    pdf.setDrawColor(...primary)
+    pdf.roundedRect(summaryLabelX - 3, summaryY, right - summaryLabelX + 3, 15, 2, 2, 'S')
+    pdf.setTextColor(...primary)
+  }
   pdf.setFont('helvetica', 'bold')
   pdf.setFontSize(10)
   pdf.text('TOTAL', summaryLabelX + 3, summaryY + 9.5)
@@ -163,13 +200,25 @@ export function downloadInvoicePdf(data: InvoicePdfData, printWindow?: Window | 
     pdf.text(`Payment status: ${data.paymentStatus.toUpperCase()} — verify with your provider`, left, paymentY)
   }
 
-  const footerY = Math.min(pageHeight - 20, Math.max(paymentY + 18, summaryY + 36))
+  const termsLines = design.terms ? pdf.splitTextToSize(design.terms, right - left) as string[] : []
+  const requestedFooterY = Math.max(paymentY + 18, summaryY + 36)
+  let footerY = requestedFooterY
+  if (requestedFooterY + termsLines.length * 3.2 + 22 > pageHeight) {
+    pdf.addPage()
+    footerY = 22
+  }
   pdf.setDrawColor(228, 233, 228)
   pdf.line(left, footerY - 7, right, footerY - 7)
   pdf.setTextColor(111, 119, 112)
   pdf.setFont('helvetica', 'italic')
   pdf.setFontSize(9)
-  pdf.text('Thank you for your business.', pageWidth / 2, footerY, { align: 'center' })
+  pdf.text(design.thankYou || 'Thank you for your business.', pageWidth / 2, footerY, { align: 'center' })
+  if (termsLines.length > 0) {
+    pdf.setFont('helvetica', 'normal')
+    pdf.setFontSize(7)
+    pdf.setTextColor(111, 119, 112)
+    pdf.text(termsLines, left, footerY + 6, { maxWidth: right - left })
+  }
   pdf.setFont('helvetica', 'normal')
   pdf.setFontSize(7)
   pdf.text('Generated with Ledgerly', pageWidth / 2, pageHeight - 9, { align: 'center' })

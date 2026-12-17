@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import {
   ArrowRight, BarChart3, Boxes, Check, Copy, Download, Edit3, Filter,
   Plus, Printer, Search, Share2, ShoppingBag, Tag, Trash2, Users,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { downloadInvoicePdf, type InvoiceLine } from '../lib/invoicePdf'
+import { DEFAULT_INVOICE_DESIGN, parseInvoiceDesign, type InvoiceDesign } from '../lib/invoiceDesign'
 
 export type ModuleProps = { businessId: string; businessName: string }
 
@@ -312,7 +313,8 @@ export function TransactionsPage({ businessId }: ModuleProps) {
     id: string; invoice_number: string; customer_name: string | null; customer_phone: string | null;
     grand_total: number; subtotal: number; discount_total: number; tax_total: number;
     status: string; created_at: string;
-    business_snapshot: { name?: string; address?: string | null; phone?: string | null; gstin?: string | null };
+    business_snapshot: { name?: string; address?: string | null; phone?: string | null; gstin?: string | null; logo_url?: string | null };
+    invoice_snapshot: { design?: unknown } | null
     payments: { payment_method: string; status: string; amount: number }[] | null;
   }
   const [invoices, setInvoices] = useState<Invoice[]>([])
@@ -320,7 +322,7 @@ export function TransactionsPage({ businessId }: ModuleProps) {
   const [loading, setLoading] = useState(true)
   useEffect(() => {
     if (!supabase) return
-    void supabase.from('invoices').select('id,invoice_number,customer_name,customer_phone,grand_total,subtotal,discount_total,tax_total,status,created_at,business_snapshot,payments(payment_method,status,amount)').eq('business_id', businessId).order('created_at', { ascending: false }).then(({ data, error }) => {
+    void supabase.from('invoices').select('id,invoice_number,customer_name,customer_phone,grand_total,subtotal,discount_total,tax_total,status,created_at,business_snapshot,invoice_snapshot,payments(payment_method,status,amount)').eq('business_id', businessId).order('created_at', { ascending: false }).then(({ data, error }) => {
       if (!error) setInvoices((data ?? []) as unknown as Invoice[])
       setLoading(false)
     })
@@ -359,6 +361,7 @@ export function TransactionsPage({ businessId }: ModuleProps) {
       paymentStatus: payment?.status ?? invoice.status,
       amountReceived,
       change: payment?.payment_method === 'cash' ? Math.max(0, amountReceived - Number(invoice.grand_total)) : 0,
+      design: parseInvoiceDesign(invoice.invoice_snapshot?.design),
     }, printWindow)
   }
 
@@ -401,6 +404,10 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
   const [upiId, setUpiId] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [invoiceDesign, setInvoiceDesign] = useState<InvoiceDesign>(DEFAULT_INVOICE_DESIGN)
+  const [invoiceTemplateId, setInvoiceTemplateId] = useState<string | null>(null)
+  const [invoiceBusy, setInvoiceBusy] = useState(false)
+  const [invoiceMessage, setInvoiceMessage] = useState('')
   const [shareMessage, setShareMessage] = useState('')
   const [shareSettingsSaved, setShareSettingsSaved] = useState(false)
   const shareUrl = `${window.location.origin}/shop/${businessId}`
@@ -420,6 +427,23 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
         setShareSettingsSaved(true)
       }
     })
+    void supabase.from('invoice_templates')
+      .select('id,template')
+      .eq('business_id', businessId)
+      .eq('is_default', true)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (error) {
+          setInvoiceMessage(error.message)
+          return
+        }
+        if (data) {
+          setInvoiceTemplateId(data.id)
+          setInvoiceDesign(parseInvoiceDesign(data.template))
+        }
+      })
   }, [businessId])
 
   async function save(event: FormEvent) {
@@ -446,6 +470,42 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
       }, { onConflict: 'business_id,method' })
     setMessage(paymentError?.message ?? 'Business settings saved.')
     setBusy(false)
+  }
+
+  async function saveInvoiceDesign() {
+    if (!supabase) return
+    setInvoiceBusy(true)
+    setInvoiceMessage('')
+
+    const templatePayload = {
+      business_id: businessId,
+      name: 'Default invoice design',
+      template: invoiceDesign,
+      is_default: true,
+      updated_at: new Date().toISOString(),
+    }
+    let result
+    if (invoiceTemplateId) {
+      result = await supabase.from('invoice_templates')
+        .update(templatePayload)
+        .eq('business_id', businessId)
+        .eq('id', invoiceTemplateId)
+        .select('id')
+        .single()
+    } else {
+      result = await supabase.from('invoice_templates')
+        .insert(templatePayload)
+        .select('id')
+        .single()
+    }
+
+    if (result.error) {
+      setInvoiceMessage(result.error.message)
+    } else {
+      setInvoiceTemplateId(result.data.id)
+      setInvoiceMessage('Invoice design saved. New bills will use these settings.')
+    }
+    setInvoiceBusy(false)
   }
 
   async function shareShop() {
@@ -482,8 +542,36 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
     }
   }
 
+  const invoicePreviewStyle = {
+    '--invoice-primary': invoiceDesign.primaryColor,
+    '--invoice-accent': invoiceDesign.accentColor,
+  } as CSSProperties
+
   return <div className="module-page"><div className="module-header"><div><p className="eyebrow muted">BUSINESS</p><h1>Settings</h1><p>Keep your shop and invoice details accurate.</p></div></div><form className="settings-card" onSubmit={save}>
     <section><h2>Business profile</h2><div className="settings-grid"><label>Business name<input value={name} onChange={(event) => { setName(event.target.value); setShareSettingsSaved(false) }} required /></label><label>Phone number<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label className="full-field">Address<textarea value={address} onChange={(event) => setAddress(event.target.value)} /></label><label>GSTIN<input value={gstin} onChange={(event) => setGstin(event.target.value)} /></label></div></section>
+    <section className="invoice-studio-section"><div><h2>Invoice design studio</h2><p className="settings-help">Customize how future invoices look. Business details come from your profile above.</p></div>
+      <div className="invoice-studio-grid">
+        <div className="invoice-studio-controls">
+          <label>Primary color<input type="color" value={invoiceDesign.primaryColor} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, primaryColor: event.target.value })} /></label>
+          <label>Accent color<input type="color" value={invoiceDesign.accentColor} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, accentColor: event.target.value })} /></label>
+          <label>Invoice style<select value={invoiceDesign.layout} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, layout: event.target.value as InvoiceDesign['layout'] })}><option value="banner">Color banner</option><option value="classic">Classic stripe</option><option value="minimal">Minimal</option></select></label>
+          <label>Invoice title<input value={invoiceDesign.title} maxLength={40} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, title: event.target.value })} placeholder="INVOICE" /></label>
+          <label className="full-field">Thank-you message<input value={invoiceDesign.thankYou} maxLength={160} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, thankYou: event.target.value })} /></label>
+          <label className="full-field">Terms and conditions<textarea value={invoiceDesign.terms} maxLength={500} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, terms: event.target.value })} placeholder="Optional invoice footer details" /></label>
+          <label className="invoice-check"><input type="checkbox" checked={invoiceDesign.showCustomer} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, showCustomer: event.target.checked })} /> Show customer details</label>
+          <label className="invoice-check"><input type="checkbox" checked={invoiceDesign.showGst} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, showGst: event.target.checked })} /> Show GSTIN</label>
+          <button type="button" className="button button-primary invoice-save-button" onClick={() => void saveInvoiceDesign()} disabled={invoiceBusy}>{invoiceBusy ? 'Saving design…' : 'Save invoice design'} <Check size={15} /></button>
+          {invoiceMessage && <div className={invoiceMessage.includes('saved') ? 'form-message form-success' : 'form-message form-error'} role="status">{invoiceMessage}</div>}
+        </div>
+        <article className={`invoice-preview invoice-layout-${invoiceDesign.layout} invoice-studio-preview`} style={invoicePreviewStyle}>
+          <header className="invoice-preview-head"><div className="invoice-shop-mark">{name.slice(0, 1).toUpperCase() || 'S'}</div><div className="invoice-shop-details"><strong>{name || 'Your business'}</strong>{address && <span>{address}</span>}{phone && <span>{phone}</span>}{invoiceDesign.showGst && gstin && <span>GSTIN: {gstin}</span>}</div><div className="invoice-number"><span>{invoiceDesign.title || 'INVOICE'}</span><strong>INV-0001</strong><small>{new Date().toLocaleDateString('en-IN')}</small></div></header>
+          {invoiceDesign.showCustomer && <section className="invoice-customer"><span>BILLED TO</span><strong>Sample customer</strong><small>98765 43210</small></section>}
+          <div className="invoice-table-scroll"><table className="invoice-items-table"><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Tax</th><th>Amount</th></tr></thead><tbody><tr><td><strong>Sample product</strong><small>1 unit</small></td><td>1</td><td>₹100.00</td><td>0%</td><td>₹100.00</td></tr></tbody></table></div>
+          <section className="invoice-totals"><div><span>Subtotal</span><strong>₹100.00</strong></div><div><span>Tax</span><strong>₹0.00</strong></div><div className="invoice-grand-total"><span>Total payable</span><strong>₹100.00</strong></div></section>
+          <footer className="invoice-preview-footer">{invoiceDesign.thankYou || 'Thank you for your business.'}{invoiceDesign.terms && <small>{invoiceDesign.terms}</small>}</footer>
+        </article>
+      </div>
+    </section>
     <section className="shop-share-settings"><div><h2>Public shop preview</h2><p className="settings-help">Add an image and description that appear when customers share your shop link on messaging and social apps.</p></div>
       <div className="settings-grid"><label className="full-field">Shop description<textarea value={shareDescription} onChange={(event) => { setShareDescription(event.target.value); setShareSettingsSaved(false) }} maxLength={300} placeholder="Tell customers what makes your shop special." /><small>{shareDescription.length}/300 characters</small></label>
         <label className="full-field">Preview image URL<input type="url" value={shareImageUrl} onChange={(event) => { setShareImageUrl(event.target.value); setShareSettingsSaved(false) }} placeholder="https://example.com/shop-image.jpg" /><small>Use a public HTTPS image URL so social apps can display it.</small></label>

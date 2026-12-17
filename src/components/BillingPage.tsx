@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import {
   ArrowLeft, ArrowRight, Banknote, Check, ChevronDown, Minus, PackageSearch,
   Plus, Printer, Search, ShoppingBag, Smartphone, Trash2, WalletCards, X,
@@ -7,6 +7,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { supabase } from '../lib/supabase'
 import { useCartStore, type CartItem } from '../store/cartStore'
 import { downloadInvoicePdf, type InvoiceLine } from '../lib/invoicePdf'
+import { DEFAULT_INVOICE_DESIGN, parseInvoiceDesign, type InvoiceDesign } from '../lib/invoiceDesign'
 
 type Category = { id: string; name: string }
 type VariantRow = {
@@ -235,7 +236,8 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
     discount: number
     tax: number
     items: InvoiceLine[]
-    business: { name: string; address: string | null; phone: string | null; gstin: string | null }
+    business: { name: string; address: string | null; phone: string | null; gstin: string | null; logo_url: string | null }
+    design: InvoiceDesign
     paymentMethod: string
     paymentStatus: string
     amountReceived: number
@@ -251,17 +253,19 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
   const cash = Number(cashReceived || 0)
   const balance = cash - total
   const [upiId, setUpiId] = useState('')
-  const [businessSnapshot, setBusinessSnapshot] = useState<{ name: string; address: string | null; phone: string | null; gstin: string | null }>({
-    name: businessName, address: null, phone: null, gstin: null,
+  const [businessSnapshot, setBusinessSnapshot] = useState<{ name: string; address: string | null; phone: string | null; gstin: string | null; logo_url: string | null }>({
+    name: businessName, address: null, phone: null, gstin: null, logo_url: null,
   })
+  const [invoiceDesign, setInvoiceDesign] = useState<InvoiceDesign>(DEFAULT_INVOICE_DESIGN)
 
   useEffect(() => {
     if (!supabase) return
     let active = true
     void Promise.all([
       supabase.from('payment_methods').select('configuration').eq('business_id', businessId).eq('method', 'upi').maybeSingle(),
-      supabase.from('businesses').select('name,address,phone,gstin').eq('id', businessId).maybeSingle(),
-    ]).then(([paymentResult, businessResult]) => {
+      supabase.from('businesses').select('name,address,phone,gstin,logo_url').eq('id', businessId).maybeSingle(),
+      supabase.from('invoice_templates').select('template').eq('business_id', businessId).eq('is_default', true).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
+    ]).then(([paymentResult, businessResult, templateResult]) => {
       if (!active) return
       setUpiId((paymentResult.data?.configuration as { upi_id?: string } | null)?.upi_id ?? '')
       if (businessResult.data) {
@@ -270,8 +274,10 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
           address: businessResult.data.address,
           phone: businessResult.data.phone,
           gstin: businessResult.data.gstin,
+          logo_url: businessResult.data.logo_url,
         })
       }
+      if (templateResult.data?.template) setInvoiceDesign(parseInvoiceDesign(templateResult.data.template))
     })
     return () => { active = false }
   }, [businessId])
@@ -348,6 +354,7 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
       tax: saleTax,
       items: soldItems,
       business: saleBusiness,
+      design: invoiceDesign,
       paymentMethod: salePaymentMethod,
       paymentStatus: salePaymentMethod === 'upi' ? 'pending' : 'succeeded',
       amountReceived: saleAmountReceived,
@@ -376,23 +383,29 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
       paymentStatus: completed.paymentStatus,
       amountReceived: completed.amountReceived,
       change: completed.change,
+      design: completed.design,
     })
   }
 
   if (completed) {
+    const design = parseInvoiceDesign(completed.design)
+    const invoiceStyle = {
+      '--invoice-primary': design.primaryColor,
+      '--invoice-accent': design.accentColor,
+    } as CSSProperties
     return (
       <div className="drawer-layer invoice-layer" role="dialog" aria-modal="true" aria-label="Invoice preview">
         <button className="drawer-backdrop" onClick={onClose} aria-label="Close invoice" />
         <aside className="checkout-drawer invoice-drawer">
           <header className="drawer-header"><div><p className="eyebrow muted">BILL CREATED</p><h2>Invoice preview</h2></div><button className="icon-button" onClick={onClose} aria-label="Close invoice"><X size={18} /></button></header>
           <div className="invoice-preview-wrap">
-            <article className="invoice-preview">
-              <header className="invoice-preview-head"><div className="invoice-shop-mark">{completed.business.name.slice(0, 1).toUpperCase()}</div><div className="invoice-shop-details"><strong>{completed.business.name}</strong>{completed.business.address && <span>{completed.business.address}</span>}{completed.business.phone && <span>{completed.business.phone}</span>}{completed.business.gstin && <span>GSTIN: {completed.business.gstin}</span>}</div><div className="invoice-number"><span>INVOICE</span><strong>{completed.invoiceNumber}</strong><small>{new Date(completed.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</small></div></header>
-              <section className="invoice-customer"><span>BILLED TO</span><strong>{completed.customerName || 'Walk-in customer'}</strong>{completed.customerPhone && <small>{completed.customerPhone}</small>}</section>
+            <article className={`invoice-preview invoice-layout-${design.layout}`} style={invoiceStyle}>
+              <header className="invoice-preview-head"><div className="invoice-shop-mark">{completed.business.logo_url ? <img src={completed.business.logo_url} alt="" /> : completed.business.name.slice(0, 1).toUpperCase()}</div><div className="invoice-shop-details"><strong>{completed.business.name}</strong>{completed.business.address && <span>{completed.business.address}</span>}{completed.business.phone && <span>{completed.business.phone}</span>}{design.showGst && completed.business.gstin && <span>GSTIN: {completed.business.gstin}</span>}</div><div className="invoice-number"><span>{design.title}</span><strong>{completed.invoiceNumber}</strong><small>{new Date(completed.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</small></div></header>
+              {design.showCustomer && <section className="invoice-customer"><span>BILLED TO</span><strong>{completed.customerName || 'Walk-in customer'}</strong>{completed.customerPhone && <small>{completed.customerPhone}</small>}</section>}
               <div className="invoice-table-scroll"><table className="invoice-items-table"><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Tax</th><th>Amount</th></tr></thead><tbody>{completed.items.map((item, index) => <tr key={`${item.product_name}-${index}`}><td><strong>{item.product_name}</strong>{item.variant_name && <small>{item.variant_name}</small>}{item.sku && <small>SKU {item.sku}</small>}{item.discount_amount > 0 && <small>Discount {formatCurrency(item.discount_amount)}</small>}</td><td>{item.quantity}</td><td>{formatCurrency(item.unit_price)}</td><td>{item.tax_rate}%</td><td>{formatCurrency(item.line_total)}</td></tr>)}</tbody></table></div>
               <section className="invoice-totals"><div><span>Subtotal</span><strong>{formatCurrency(completed.subtotal)}</strong></div>{completed.discount > 0 && <div className="invoice-discount"><span>Discount</span><strong>− {formatCurrency(completed.discount)}</strong></div>}<div><span>Tax</span><strong>{formatCurrency(completed.tax)}</strong></div><div className="invoice-grand-total"><span>Total payable</span><strong>{formatCurrency(completed.total)}</strong></div></section>
               <section className="invoice-payment"><span>PAYMENT</span><strong>{completed.paymentMethod.replace('_', ' ').toUpperCase()}</strong><small className={completed.paymentStatus === 'pending' ? 'payment-pending' : 'payment-paid'}>{completed.paymentStatus === 'pending' ? 'Awaiting provider confirmation' : 'Payment recorded'}</small>{completed.paymentMethod === 'cash' && <><div><span>Cash received</span><b>{formatCurrency(completed.amountReceived)}</b></div>{completed.change > 0 && <div><span>Change returned</span><b>{formatCurrency(completed.change)}</b></div>}</>}</section>
-              <footer className="invoice-preview-footer">Thank you for your business.</footer>
+              <footer className="invoice-preview-footer">{design.thankYou}{design.terms && <small>{design.terms}</small>}</footer>
             </article>
           </div>
           <footer className="checkout-footer invoice-actions"><button className="button button-secondary" onClick={() => window.print()}><Printer size={15} /> Print</button><button className="button button-primary" onClick={downloadInvoice}>Download PDF <ArrowRight size={15} /></button></footer>
