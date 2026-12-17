@@ -197,7 +197,7 @@ export function downloadInvoicePdf(data: InvoicePdfData, printWindow?: Window | 
     }
   } else {
     pdf.setTextColor(150, 103, 43)
-    pdf.text(`Payment status: ${data.paymentStatus.toUpperCase()} — verify with your provider`, left, paymentY)
+    pdf.text(`Payment status: ${data.paymentStatus.toUpperCase()} — payment has not been recorded`, left, paymentY)
   }
 
   const termsLines = design.terms ? pdf.splitTextToSize(design.terms, right - left) as string[] : []

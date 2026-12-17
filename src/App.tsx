@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowDownLeft, ArrowRight, BarChart3, Bell, Boxes, Building2, Check, ChevronDown,
-  CircleHelp, CreditCard, FileText, LayoutDashboard, LockKeyhole, LogOut, Menu,
+  CircleHelp, ClipboardList, CreditCard, FileText, LayoutDashboard, LockKeyhole, LogOut, Menu,
   Settings2, ShieldCheck, ShoppingBag, Sparkles, Store, Users,
   X,
 } from 'lucide-react'
@@ -12,7 +12,7 @@ import { localeForLanguage, useLanguage, type AppLanguage } from './i18n/Languag
 import BillingPage from './components/BillingPage'
 import PublicShopPage from './components/PublicShopPage'
 import SuperAdminPage from './components/SuperAdminPage'
-import { CustomersPage, ProductsPage, ReportsPage, SettingsPage, TransactionsPage } from './components/WorkspaceModules'
+import { CustomersPage, OrdersPage, ProductsPage, ReportsPage, SettingsPage, TransactionsPage } from './components/WorkspaceModules'
 
 type Member = {
   business_id: string
@@ -22,7 +22,7 @@ type Member = {
 
 const navigation = [
   { title: 'Workspace', items: [{ label: 'Overview', path: '/app', icon: LayoutDashboard }, { label: 'Billing', path: '/app/billing', icon: ShoppingBag }] },
-  { title: 'Manage', items: [{ label: 'Products', path: '/app/products', icon: Boxes }, { label: 'Customers', path: '/app/customers', icon: Users }, { label: 'Transactions', path: '/app/transactions', icon: FileText }] },
+  { title: 'Manage', items: [{ label: 'Products', path: '/app/products', icon: Boxes }, { label: 'Orders', path: '/app/orders', icon: ClipboardList }, { label: 'Customers', path: '/app/customers', icon: Users }, { label: 'Transactions', path: '/app/transactions', icon: FileText }] },
   { title: 'Business', items: [{ label: 'Reports', path: '/app/reports', icon: BarChart3 }, { label: 'Settings', path: '/app/settings', icon: Settings2 }] },
 ]
 const PLATFORM_ADMIN_EMAIL = 'melhan922@gmail.com'
@@ -312,6 +312,8 @@ function Workspace({ member }: { member: Member | null }) {
             ? <BillingPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} />
             : location.pathname === '/app/products'
               ? <ProductsPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} />
+              : location.pathname === '/app/orders'
+                ? <OrdersPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} />
               : location.pathname === '/app/customers'
                 ? <CustomersPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} />
                 : location.pathname === '/app/transactions'

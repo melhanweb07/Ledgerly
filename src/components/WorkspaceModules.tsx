@@ -1,21 +1,19 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import {
-  ArrowRight, BarChart3, Boxes, Check, Copy, Download, Edit3, Filter,
-  Plus, Printer, Search, Share2, ShoppingBag, Tag, Trash2, Users,
+  ArrowRight, BarChart3, Boxes, Check, Download, Edit3, Filter,
+  Plus, Printer, Search, ShoppingBag, Tag, Trash2, Users,
 } from 'lucide-react'
+import { QRCodeSVG } from 'qrcode.react'
 import { supabase } from '../lib/supabase'
-import { downloadInvoicePdf, type InvoiceLine } from '../lib/invoicePdf'
+import { downloadInvoicePdf, type InvoiceLine, type InvoicePdfData } from '../lib/invoicePdf'
 import { DEFAULT_INVOICE_DESIGN, parseInvoiceDesign, type InvoiceDesign } from '../lib/invoiceDesign'
-import { localeForLanguage, localizedName, useLanguage } from '../i18n/LanguageContext'
+import { localeForLanguage, useLanguage } from '../i18n/LanguageContext'
 
 export type ModuleProps = { businessId: string; businessName: string }
 
 type VariantDraft = {
   id: string | null
   name: string
-  nameHi: string
-  nameTa: string
-  nameTranslations: Record<string, string>
   sku: string
   sellingPrice: string
   purchasePrice: string
@@ -24,9 +22,6 @@ type VariantDraft = {
 const createVariantDraft = (): VariantDraft => ({
   id: null,
   name: '',
-  nameHi: '',
-  nameTa: '',
-  nameTranslations: {},
   sku: '',
   sellingPrice: '',
   purchasePrice: '',
@@ -42,7 +37,6 @@ export function ProductsPage({ businessId }: ModuleProps) {
     id: string; name: string; sku: string | null; selling_price: number;
     purchase_price: number | null; unit: string; tax_rate: number;
     is_active: boolean; category_id: string | null;
-    name_translations: Record<string, string> | null
   }
   type Category = { id: string; name: string; is_active: boolean }
   const [products, setProducts] = useState<Product[]>([])
@@ -67,7 +61,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
     setLoading(true)
     setError('')
     const [productResult, categoryResult] = await Promise.all([
-      supabase.from('products').select('id,name,name_translations,sku,selling_price,purchase_price,unit,tax_rate,is_active,category_id').eq('business_id', businessId).order('name'),
+      supabase.from('products').select('id,name,sku,selling_price,purchase_price,unit,tax_rate,is_active,category_id').eq('business_id', businessId).order('name'),
       supabase.from('categories').select('id,name,is_active').eq('business_id', businessId).order('sort_order'),
     ])
     if (productResult.error) setError(productResult.error.message)
@@ -93,7 +87,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
     if (!supabase) return
     const { data, error: variantError } = await supabase
       .from('product_variants')
-      .select('id,name,name_translations,sku,selling_price,purchase_price,is_active')
+      .select('id,name,sku,selling_price,purchase_price,is_active')
       .eq('business_id', businessId)
       .eq('product_id', product.id)
       .eq('is_active', true)
@@ -105,7 +99,6 @@ export function ProductsPage({ businessId }: ModuleProps) {
     const variants = (data ?? []) as Array<{
       id: string
       name: string
-      name_translations: Record<string, string> | null
       sku: string | null
       selling_price: number
       purchase_price: number | null
@@ -115,9 +108,6 @@ export function ProductsPage({ businessId }: ModuleProps) {
       ? variants.map((variant) => ({
           id: variant.id,
           name: variant.name,
-          nameHi: variant.name_translations?.hi ?? '',
-          nameTa: variant.name_translations?.ta ?? '',
-          nameTranslations: variant.name_translations ?? {},
           sku: variant.sku ?? '',
           sellingPrice: String(variant.selling_price),
           purchasePrice: variant.purchase_price === null ? '' : String(variant.purchase_price),
@@ -125,9 +115,6 @@ export function ProductsPage({ businessId }: ModuleProps) {
       : [{
         ...createVariantDraft(),
         name: product.unit,
-        nameHi: '',
-        nameTa: '',
-        nameTranslations: {},
         sku: product.sku ?? '',
         sellingPrice: String(product.selling_price),
         purchasePrice: product.purchase_price === null ? '' : String(product.purchase_price),
@@ -165,11 +152,6 @@ export function ProductsPage({ businessId }: ModuleProps) {
     const payload = {
       business_id: businessId,
       name: String(form.get('name')).trim(),
-      name_translations: {
-        ...(editing?.name_translations ?? {}),
-        hi: String(form.get('name_hi') ?? '').trim(),
-        ta: String(form.get('name_ta') ?? '').trim(),
-      },
       sku: variants[0].sku || null,
       category_id: selectedCategoryId || null,
       selling_price: variants[0].sellingPrice,
@@ -194,7 +176,6 @@ export function ProductsPage({ businessId }: ModuleProps) {
         business_id: businessId,
         product_id: productId,
         name: variant.name,
-        name_translations: { ...variant.nameTranslations, hi: variant.nameHi.trim(), ta: variant.nameTa.trim() },
         unit: variant.name,
         sku: variant.sku || null,
         selling_price: variant.sellingPrice,
@@ -277,7 +258,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
 
   const visible = products.filter((product) =>
     product.name.toLowerCase().includes(search.toLowerCase()) ||
-    localizedName(product.name, product.name_translations, language).toLowerCase().includes(search.toLowerCase()) ||
+    product.name.toLowerCase().includes(search.toLowerCase()) ||
     product.sku?.toLowerCase().includes(search.toLowerCase()))
 
   return (
@@ -288,22 +269,18 @@ export function ProductsPage({ businessId }: ModuleProps) {
       <div className="data-card"><table><thead><tr><th>Product</th><th>SKU / barcode</th><th>Unit</th><th>Price</th><th>Status</th><th /></tr></thead><tbody>
         {loading ? <tr><td colSpan={6}><div className="table-loading">{t('Loading catalog…')}</div></td></tr> :
           visible.length === 0 ? <tr><td colSpan={6}><div className="table-empty"><Boxes size={24} /><strong>{t('No products yet')}</strong><span>{t('Add your first product to build this catalog.')}</span></div></td></tr> :
-            visible.map((product) => <tr key={product.id}><td><strong>{localizedName(product.name, product.name_translations, language)}</strong></td><td>{product.sku ?? '—'}</td><td>{product.unit}</td><td>{money(product.selling_price, language)}</td><td><span className={product.is_active ? 'status-pill paid' : 'status-pill void'}>{product.is_active ? t('Active') : t('Inactive')}</span></td><td><div className="row-actions"><button onClick={() => void openEditor(product)} aria-label={`${t('Edit')} ${product.name}`}><Edit3 size={14} /></button><button onClick={() => void remove(product)} aria-label={`${t('Delete')} ${product.name}`}><Trash2 size={14} /></button></div></td></tr>)}
+            visible.map((product) => <tr key={product.id}><td><strong>{product.name}</strong></td><td>{product.sku ?? '—'}</td><td>{product.unit}</td><td>{money(product.selling_price, language)}</td><td><span className={product.is_active ? 'status-pill paid' : 'status-pill void'}>{product.is_active ? t('Active') : t('Inactive')}</span></td><td><div className="row-actions"><button onClick={() => void openEditor(product)} aria-label={`${t('Edit')} ${product.name}`}><Edit3 size={14} /></button><button onClick={() => void remove(product)} aria-label={`${t('Delete')} ${product.name}`}><Trash2 size={14} /></button></div></td></tr>)}
       </tbody></table></div>
       {editor && <div className="modal-layer"><button className="modal-backdrop" onClick={() => setEditor(false)} /><form className="editor-modal product-editor-modal" onSubmit={save}>
         <header><div><p className="eyebrow muted">{t('PRODUCT DETAILS')}</p><h2>{editing ? t('Edit product') : t('Add product')}</h2></div><button type="button" className="icon-button" onClick={() => setEditor(false)}>×</button></header>
         <div className="editor-grid">
           <label>{t('Product name')}<input name="name" defaultValue={editing?.name} maxLength={160} required /></label>
-          <label>{t('Hindi name')}<input name="name_hi" defaultValue={editing?.name_translations?.hi ?? ''} maxLength={160} placeholder={t('Name in this language')} /><small>{t('Enter the Hindi name customers should see when Hindi is selected.')}</small></label>
-          <label>{t('Tamil name')}<input name="name_ta" defaultValue={editing?.name_translations?.ta ?? ''} maxLength={160} placeholder={t('Name in this language')} /><small>{t('Enter the Tamil name customers should see when Tamil is selected.')}</small></label>
           <label>Category<div className="category-select-row"><select name="category" value={selectedCategoryId} onChange={(event) => setSelectedCategoryId(event.target.value)}><option value="">Uncategorized</option>{categories.map((category) => <option value={category.id} key={category.id} disabled={!category.is_active}>{category.name}{category.is_active ? '' : ' (archived)'}</option>)}</select><button type="button" className="inline-add-category" onClick={() => { setCategoryError(''); setCategoryManager(true) }} title="Add a category"><Plus size={15} /></button></div></label>
           <label>GST / tax %<input name="tax_rate" type="number" min="0" max="100" step="0.01" defaultValue={editing?.tax_rate ?? 0} /></label>
           <section className="variant-editor">
             <div className="variant-editor-heading"><div><strong>Product variants</strong><span>Add each size or quantity with its own price.</span></div><button type="button" className="button button-secondary" onClick={() => setVariantDrafts((current) => [...current, createVariantDraft()])} disabled={saving}><Plus size={14} /> Add variant</button></div>
             {variantDrafts.map((variant, index) => <div className="variant-editor-row" key={variant.id ?? `new-${index}`}>
               <label>{t('Variant / unit')}<input value={variant.name} onChange={(event) => updateVariant(index, { name: event.target.value })} placeholder="e.g. 1 kg or 1/2 kg" maxLength={100} required /></label>
-              <label>{t('Hindi name')}<input value={variant.nameHi} onChange={(event) => updateVariant(index, { nameHi: event.target.value })} maxLength={100} placeholder={t('Name in this language')} /></label>
-              <label>{t('Tamil name')}<input value={variant.nameTa} onChange={(event) => updateVariant(index, { nameTa: event.target.value })} maxLength={100} placeholder={t('Name in this language')} /></label>
               <label>Selling price<input type="number" min="0" step="0.01" value={variant.sellingPrice} onChange={(event) => updateVariant(index, { sellingPrice: event.target.value })} required /></label>
               <label>Purchase price<input type="number" min="0" step="0.01" value={variant.purchasePrice} onChange={(event) => updateVariant(index, { purchasePrice: event.target.value })} /></label>
               <label>SKU / barcode <em className="optional-label">Optional</em><input value={variant.sku} onChange={(event) => updateVariant(index, { sku: event.target.value })} placeholder="Optional" /></label>
@@ -317,6 +294,160 @@ export function ProductsPage({ businessId }: ModuleProps) {
       {categoryManager && <div className="modal-layer category-modal-layer"><button className="modal-backdrop" onClick={() => { setCategoryManager(false); setEditingCategory(null); setCategoryName('') }} /><section className="editor-modal category-modal"><header><div><p className="eyebrow muted">PRODUCT ORGANIZATION</p><h2>Manage categories</h2></div><button type="button" className="icon-button" onClick={() => { setCategoryManager(false); setEditingCategory(null); setCategoryName('') }}>×</button></header><form className="category-create-form" onSubmit={saveCategory}><label>{editingCategory ? 'Edit category name' : 'New category'}<div><input value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="e.g. Fresh produce" maxLength={100} required /><button className="button button-primary" disabled={categoryBusy}>{editingCategory ? 'Save' : 'Add'} <Plus size={14} /></button></div></label>{categoryError && <div className="form-message form-error">{categoryError}</div>}{editingCategory && <button type="button" className="text-button" onClick={() => { setEditingCategory(null); setCategoryName(''); setCategoryError('') }}>Cancel edit</button>}</form><div className="category-list">{categories.length === 0 ? <div className="category-list-empty">No categories yet. Add one above.</div> : categories.map((category) => <div className="category-row" key={category.id}><span className="category-row-icon"><Tag size={15} /></span><strong>{category.name}</strong><span className={category.is_active ? 'status-pill paid' : 'status-pill void'}>{category.is_active ? 'Active' : 'Archived'}</span><button type="button" className="icon-button" onClick={() => { setEditingCategory(category); setCategoryName(category.name); setCategoryError('') }} aria-label={`Edit ${category.name}`}><Edit3 size={14} /></button><button type="button" className="category-toggle" onClick={() => void toggleCategory(category)}>{category.is_active ? 'Archive' : 'Restore'}</button></div>)}</div><footer><button type="button" className="button button-secondary" onClick={() => setCategoryManager(false)}>Done</button></footer></section></div>}
     </div>
   )
+}
+
+export function OrdersPage({ businessId }: ModuleProps) {
+  const { language, t } = useLanguage()
+  type OrderItem = {
+    id: string; product_name: string; variant_name: string; sku: string | null;
+    quantity: number; unit_price: number; tax_rate: number; tax_amount: number; line_total: number
+  }
+  type ShopOrder = {
+    id: string; order_number: string; customer_name: string; customer_phone: string;
+    status: 'pending' | 'accepted' | 'invoiced' | 'cancelled';
+    subtotal: number; tax_total: number; grand_total: number; invoice_id: string | null;
+    created_at: string; items: OrderItem[]
+  }
+  const [orders, setOrders] = useState<ShopOrder[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busyOrderId, setBusyOrderId] = useState<string | null>(null)
+  const [error, setError] = useState('')
+
+  async function load() {
+    if (!supabase) {
+      setLoading(false)
+      setError('Supabase is not configured.')
+      return
+    }
+    setLoading(true)
+    const result = await supabase.from('public_shop_orders')
+      .select('id,order_number,customer_name,customer_phone,status,subtotal,tax_total,grand_total,invoice_id,created_at')
+      .eq('business_id', businessId)
+      .order('created_at', { ascending: false })
+    if (result.error) {
+      setError(result.error.message)
+      setLoading(false)
+      return
+    }
+    const rows = result.data ?? []
+    const orderIds = rows.map((order) => order.id)
+    const itemResult = orderIds.length
+      ? await supabase.from('public_shop_order_items')
+        .select('id,order_id,product_name,variant_name,sku,quantity,unit_price,tax_rate,tax_amount,line_total')
+        .eq('business_id', businessId)
+        .in('order_id', orderIds)
+      : { data: [], error: null }
+    if (itemResult.error) setError(itemResult.error.message)
+    else {
+      const itemsByOrder = new Map<string, OrderItem[]>()
+      for (const item of itemResult.data ?? []) {
+        const orderItems = itemsByOrder.get(item.order_id) ?? []
+        orderItems.push(item as OrderItem)
+        itemsByOrder.set(item.order_id, orderItems)
+      }
+      setOrders(rows.map((order) => ({
+        ...order,
+        status: order.status as ShopOrder['status'],
+        items: itemsByOrder.get(order.id) ?? [],
+      })) as ShopOrder[])
+      setError('')
+    }
+    setLoading(false)
+  }
+
+  useEffect(() => { void load() }, [businessId])
+
+  async function updateStatus(order: ShopOrder, status: 'accepted' | 'cancelled') {
+    if (!supabase) return
+    setBusyOrderId(order.id)
+    setError('')
+    const result = await supabase.from('public_shop_orders')
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq('id', order.id)
+      .eq('business_id', businessId)
+    if (result.error) setError(result.error.message)
+    await load()
+    setBusyOrderId(null)
+  }
+
+  async function downloadInvoice(invoiceId: string) {
+    if (!supabase) return
+    const [invoiceResult, itemResult] = await Promise.all([
+      supabase.from('invoices')
+        .select('invoice_number,customer_name,customer_phone,subtotal,discount_total,tax_total,grand_total,status,created_at,business_snapshot,invoice_snapshot')
+        .eq('business_id', businessId)
+        .eq('id', invoiceId)
+        .single(),
+      supabase.from('invoice_items')
+        .select('product_name,variant_name,sku,quantity,unit_price,discount_amount,tax_rate,tax_amount,line_total')
+        .eq('business_id', businessId)
+        .eq('invoice_id', invoiceId),
+    ])
+    if (invoiceResult.error || itemResult.error) {
+      setError(invoiceResult.error?.message ?? itemResult.error?.message ?? t('Could not load invoice.'))
+      return
+    }
+    const invoice = invoiceResult.data
+    const snapshot = invoice.business_snapshot as InvoicePdfData['business']
+    const invoiceSnapshot = invoice.invoice_snapshot as { design?: unknown } | null
+    downloadInvoicePdf({
+      business: snapshot,
+      invoiceNumber: invoice.invoice_number,
+      date: invoice.created_at,
+      customerName: invoice.customer_name,
+      customerPhone: invoice.customer_phone,
+      items: (itemResult.data ?? []) as InvoiceLine[],
+      subtotal: Number(invoice.subtotal),
+      discount: Number(invoice.discount_total),
+      tax: Number(invoice.tax_total),
+      total: Number(invoice.grand_total),
+      paymentMethod: 'other',
+      paymentStatus: invoice.status,
+      amountReceived: 0,
+      change: 0,
+      design: parseInvoiceDesign(invoiceSnapshot?.design),
+    })
+  }
+
+  async function createInvoice(order: ShopOrder) {
+    if (!supabase) return
+    setBusyOrderId(order.id)
+    setError('')
+    const { data, error: resultError } = await supabase.rpc('create_invoice_for_public_shop_order', {
+      target_order_id: order.id,
+    })
+    if (resultError) {
+      setError(resultError.message)
+      setBusyOrderId(null)
+      return
+    }
+    const invoiceId = (data as { invoice_id: string }).invoice_id
+    await downloadInvoice(invoiceId)
+    await load()
+    setBusyOrderId(null)
+  }
+
+  return <div className="module-page">
+    <div className="module-header"><div><p className="eyebrow muted">{t('CUSTOMER ORDERS')}</p><h1>{t('Orders')}</h1><p>{t('Review customer orders and prepare their invoices.')}</p></div><button className="button button-secondary" onClick={() => void load()}><Download size={14} /> {t('Refresh')}</button></div>
+    {error && <div className="form-message form-error" role="alert">{error}</div>}
+    {loading ? <div className="table-loading">{t('Loading orders…')}</div> : orders.length === 0 ? <div className="table-empty"><ShoppingBag size={24} /><strong>{t('No customer orders yet')}</strong><span>{t('Orders placed through your shop QR code will appear here.')}</span></div> : (
+      <div className="customer-orders-list">{orders.map((order) => (
+        <article className="customer-order-card" key={order.id}>
+          <header className="customer-order-header">
+            <div><p className="eyebrow muted">{t('Order')} {order.order_number}</p><h2>{order.customer_name}</h2><a href={`tel:${order.customer_phone}`}>{order.customer_phone}</a></div>
+            <div className="customer-order-meta"><span className={`status-pill ${order.status === 'invoiced' ? 'paid' : order.status === 'cancelled' ? 'void' : 'pending'}`}>{t(order.status)}</span><time>{new Date(order.created_at).toLocaleString(localeForLanguage(language), { dateStyle: 'medium', timeStyle: 'short' })}</time></div>
+          </header>
+          <div className="customer-order-items">{order.items.map((item) => <div key={item.id}><span><strong>{item.product_name}</strong><small>{item.variant_name} · {item.quantity} × {money(Number(item.unit_price), language)}</small></span><b>{money(Number(item.line_total), language)}</b></div>)}</div>
+          <div className="customer-order-total"><span>{t('Total payable')}</span><strong>{money(Number(order.grand_total), language)}</strong></div>
+          <footer className="customer-order-actions">
+            {order.status === 'pending' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Decline order')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'accepted')}><Check size={14} /> {t('Accept order')}</button></>}
+            {order.status === 'accepted' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Cancel order')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => void createInvoice(order)}><Download size={14} /> {busyOrderId === order.id ? t('Preparing…') : t('Create and download invoice')}</button></>}
+            {order.status === 'invoiced' && order.invoice_id && <button className="button button-secondary" onClick={() => void downloadInvoice(order.invoice_id!)}><Download size={14} /> {t('Download invoice')}</button>}
+          </footer>
+        </article>
+      ))}</div>
+    )}
+  </div>
 }
 
 export function CustomersPage({ businessId }: ModuleProps) {
@@ -439,10 +570,8 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
   const [invoiceTemplateId, setInvoiceTemplateId] = useState<string | null>(null)
   const [invoiceBusy, setInvoiceBusy] = useState(false)
   const [invoiceMessage, setInvoiceMessage] = useState('')
-  const [shareMessage, setShareMessage] = useState('')
   const [shareSettingsSaved, setShareSettingsSaved] = useState(false)
   const shareUrl = `${window.location.origin}/shop/${businessId}`
-  const previewImage = shareImageUrl.trim() || `${window.location.origin}/pwa-icon.svg`
 
   useEffect(() => {
     if (!supabase) return
@@ -539,38 +668,16 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
     setInvoiceBusy(false)
   }
 
-  async function shareShop() {
-    setShareMessage('')
-    if (!shareEnabled) {
-      setShareMessage('Enable public shop sharing and save settings before sharing.')
-      return
-    }
-    if (!shareSettingsSaved) {
-      setShareMessage('Save your shop details before sharing the link.')
-      return
-    }
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: name, text: shareDescription, url: shareUrl })
-      } else if (navigator.clipboard) {
-        await navigator.clipboard.writeText(shareUrl)
-        setShareMessage('Shop link copied. Paste it into the app where you want to share.')
-      } else {
-        setShareMessage(`Copy this shop link: ${shareUrl}`)
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return
-      setShareMessage(error instanceof Error ? error.message : 'Could not open the share options.')
-    }
-  }
-
-  async function copyShopLink() {
-    try {
-      await navigator.clipboard.writeText(shareUrl)
-      setShareMessage('Shop link copied.')
-    } catch {
-      setShareMessage(`Copy this shop link: ${shareUrl}`)
-    }
+  function downloadShopQr() {
+    const svg = document.querySelector<SVGSVGElement>('#shop-order-qr svg')
+    if (!svg) return
+    const source = new XMLSerializer().serializeToString(svg)
+    const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${name.trim().replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'shop'}-order-qr.svg`
+    link.click()
+    URL.revokeObjectURL(url)
   }
 
   const invoicePreviewStyle = {
@@ -603,14 +710,16 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
         </article>
       </div>
     </section>
-    <section className="shop-share-settings"><div><h2>{t('Public shop preview')}</h2><p className="settings-help">{t('Add an image and description that appear when customers share your shop link on messaging and social apps.')}</p></div>
+    <section className="shop-share-settings"><div><h2>{t('Customer ordering QR')}</h2><p className="settings-help">{t('Customers scan this QR to browse available products, add them to a cart, and place an order from your shop.')}</p></div>
       <div className="settings-grid"><label className="full-field">Shop description<textarea value={shareDescription} onChange={(event) => { setShareDescription(event.target.value); setShareSettingsSaved(false) }} maxLength={300} placeholder="Tell customers what makes your shop special." /><small>{shareDescription.length}/300 characters</small></label>
         <label className="full-field">Preview image URL<input type="url" value={shareImageUrl} onChange={(event) => { setShareImageUrl(event.target.value); setShareSettingsSaved(false) }} placeholder="https://example.com/shop-image.jpg" /><small>Use a public HTTPS image URL so social apps can display it.</small></label>
-        <label className="share-enable"><input type="checkbox" checked={shareEnabled} onChange={(event) => { setShareEnabled(event.target.checked); setShareSettingsSaved(false) }} /><span><strong>Enable public shop sharing</strong><small>Anyone with the link can see your shop name, description, and preview image.</small></span></label>
+        <label className="share-enable"><input type="checkbox" checked={shareEnabled} onChange={(event) => { setShareEnabled(event.target.checked); setShareSettingsSaved(false) }} /><span><strong>{t('Enable customer ordering')}</strong><small>{t('Customers can view active products and submit orders. You can review each order in your workspace.')}</small></span></label>
       </div>
-      <article className="shop-share-card"><img src={previewImage} alt="" onError={(event) => { event.currentTarget.src = `${window.location.origin}/pwa-icon.svg` }} /><div className="shop-share-copy"><span>SHOP PREVIEW</span><h3>{name || 'Your shop name'}</h3><p>{shareDescription || 'Your shop description will appear here when shared.'}</p><small>{shareUrl}</small></div></article>
-      <div className="shop-share-actions"><button type="button" className="button button-secondary" onClick={() => void copyShopLink()} disabled={!shareEnabled || !shareSettingsSaved || busy}><Copy size={14} /> Copy shop link</button><button type="button" className="button button-primary" onClick={() => void shareShop()} disabled={!shareEnabled || !shareSettingsSaved || busy}><Share2 size={14} /> Share shop</button></div>
-      {shareMessage && <div className="form-message form-success" role="status">{shareMessage}</div>}
+      <article className="shop-order-qr-card">
+        <div className="shop-order-qr-copy"><span>{t('CUSTOMER ORDERING')}</span><h3>{name || t('Your shop name')}</h3><p>{shareDescription || t('Scan to browse products and place an order at the shop.')}</p></div>
+        {shareEnabled && shareSettingsSaved ? <div id="shop-order-qr" className="shop-order-qr"><QRCodeSVG value={shareUrl} size={188} level="H" marginSize={3} /><span>{t('Scan to order')}</span></div> : <div className="shop-order-qr-unavailable">{t('Enable customer ordering and save settings to create your QR code.')}</div>}
+      </article>
+      <div className="shop-share-actions"><button type="button" className="button button-primary" onClick={downloadShopQr} disabled={!shareEnabled || !shareSettingsSaved || busy}><Download size={14} /> {t('Download order QR')}</button></div>
     </section>
     <section><h2>{t('Payment methods')}</h2><div className="settings-grid"><label>UPI ID<input value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="shop@bank" /><small>{t('Used to form a customer payment QR. Display alone does not confirm payment.')}</small></label></div></section>
     {message && <div className={message.includes('saved') ? 'form-message form-success' : 'form-message form-error'}>{message}</div>}

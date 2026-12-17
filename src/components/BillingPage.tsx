@@ -8,7 +8,7 @@ import { supabase } from '../lib/supabase'
 import { useCartStore, type CartItem } from '../store/cartStore'
 import { downloadInvoicePdf, type InvoiceLine } from '../lib/invoicePdf'
 import { DEFAULT_INVOICE_DESIGN, parseInvoiceDesign, type InvoiceDesign } from '../lib/invoiceDesign'
-import { localeForLanguage, localizedName, useLanguage } from '../i18n/LanguageContext'
+import { localeForLanguage, useLanguage } from '../i18n/LanguageContext'
 
 type Category = { id: string; name: string }
 type VariantRow = {
@@ -20,7 +20,6 @@ type VariantRow = {
   selling_price: number
   purchase_price: number | null
   is_active: boolean
-  name_translations: Record<string, string> | null
 }
 type ProductRow = {
   id: string
@@ -31,7 +30,7 @@ type ProductRow = {
   unit: string
   tax_rate: number
   is_active: boolean
-  name_translations: Record<string, string> | null
+
   category_id: string | null
   image_url: string | null
   categories: { id: string; name: string } | null
@@ -65,7 +64,7 @@ export default function BillingPage({ businessId, businessName }: Props) {
     void Promise.all([
       supabase
         .from('products')
-        .select('id,name,name_translations,description,sku,selling_price,unit,tax_rate,is_active,category_id,image_url,categories(id,name),product_variants(id,name,name_translations,unit,sku,barcode,selling_price,purchase_price,is_active)')
+        .select('id,name,description,sku,selling_price,unit,tax_rate,is_active,category_id,image_url,categories(id,name),product_variants(id,name,unit,sku,barcode,selling_price,purchase_price,is_active)')
         .eq('business_id', businessId)
         .eq('is_active', true)
         .order('created_at', { ascending: false }),
@@ -98,11 +97,10 @@ export default function BillingPage({ businessId, businessName }: Props) {
       const matchesCategory = category === 'all' || product.category_id === category
       const matchesSearch = !term || [
         product.name,
-        localizedName(product.name, product.name_translations, language),
         product.sku,
         product.description,
         product.categories?.name,
-        ...(product.product_variants?.flatMap((variant) => [variant.name, localizedName(variant.name, variant.name_translations, language), variant.sku, variant.barcode]) ?? []),
+        ...(product.product_variants?.flatMap((variant) => [variant.name, variant.sku, variant.barcode]) ?? []),
       ].some((value) => value?.toLowerCase().includes(term))
       return matchesCategory && matchesSearch
     })
@@ -117,9 +115,7 @@ export default function BillingPage({ businessId, businessName }: Props) {
       productId: product.id,
       variantId: variant?.id ?? null,
       name: product.name,
-      nameTranslations: product.name_translations,
       variantName: variant?.name ?? null,
-      variantNameTranslations: variant?.name_translations ?? null,
       unit: variant?.unit ?? product.unit,
       sku: variant?.sku ?? product.sku,
       price: variant ? Number(variant.selling_price) : Number(product.selling_price),
@@ -184,10 +180,10 @@ function ProductCard({ product, onAdd }: { product: ProductRow; onAdd: (product:
       </div>
       <div className="product-card-body">
         <span className="product-category">{product.categories?.name ?? t('Uncategorized')}</span>
-        <h3>{localizedName(product.name, product.name_translations, language)}</h3>
+        <h3>{product.name}</h3>
         {variants.length > 1 ? (
-          <label className="variant-select"><select value={selectedVariantId} onChange={(event) => setSelectedVariantId(event.target.value)}>{variants.map((variant) => <option value={variant.id} key={variant.id}>{localizedName(variant.name, variant.name_translations, language)} — {formatCurrency(Number(variant.selling_price), language)}</option>)}</select><ChevronDown size={13} /></label>
-        ) : <p className="product-unit">{selectedVariant ? localizedName(selectedVariant.name, selectedVariant.name_translations, language) : product.unit}</p>}
+          <label className="variant-select"><select value={selectedVariantId} onChange={(event) => setSelectedVariantId(event.target.value)}>{variants.map((variant) => <option value={variant.id} key={variant.id}>{variant.name} — {formatCurrency(Number(variant.selling_price), language)}</option>)}</select><ChevronDown size={13} /></label>
+        ) : <p className="product-unit">{selectedVariant?.name ?? product.unit}</p>}
         <div className="product-card-footer"><strong>{formatCurrency(price, language)}</strong><button onClick={() => onAdd(product, selectedVariant)}><Plus size={16} /> {t('Add')}</button></div>
       </div>
     </article>
@@ -215,7 +211,7 @@ function CartReview({ onClose, onCheckout }: { onClose: () => void; onCheckout: 
           <div className="cart-empty"><span><ShoppingBag size={24} /></span><h3>{t('Your cart is empty')}</h3><p>{t('Add a product to start this bill.')}</p></div>
         ) : (
           <>
-            <div className="cart-items">{items.map((item) => { const name = localizedName(item.name, item.nameTranslations, language); const variantName = item.variantName ? localizedName(item.variantName, item.variantNameTranslations, language) : null; return <div className="cart-item" key={item.key}><div className="cart-item-image">{item.imageUrl ? <img src={item.imageUrl} alt="" /> : <ShoppingBag size={17} />}</div><div className="cart-item-details"><strong>{name}</strong><span>{variantName ?? item.unit}</span><b>{formatCurrency(item.price, language)}</b></div><div className="quantity-control"><button onClick={() => item.quantity > 1 ? setQuantity(item.key, item.quantity - 1) : removeItem(item.key)} aria-label="Decrease quantity"><Minus size={13} /></button><span>{item.quantity}</span><button onClick={() => setQuantity(item.key, item.quantity + 1)} aria-label="Increase quantity"><Plus size={13} /></button></div><button className="remove-item" onClick={() => removeItem(item.key)} aria-label={`${t('Remove')} ${name}`}><Trash2 size={15} /></button></div> })}</div>
+            <div className="cart-items">{items.map((item) => <div className="cart-item" key={item.key}><div className="cart-item-image">{item.imageUrl ? <img src={item.imageUrl} alt="" /> : <ShoppingBag size={17} />}</div><div className="cart-item-details"><strong>{item.name}</strong><span>{item.variantName ?? item.unit}</span><b>{formatCurrency(item.price, language)}</b></div><div className="quantity-control"><button onClick={() => item.quantity > 1 ? setQuantity(item.key, item.quantity - 1) : removeItem(item.key)} aria-label="Decrease quantity"><Minus size={13} /></button><span>{item.quantity}</span><button onClick={() => setQuantity(item.key, item.quantity + 1)} aria-label="Increase quantity"><Plus size={13} /></button></div><button className="remove-item" onClick={() => removeItem(item.key)} aria-label={`${t('Remove')} ${item.name}`}><Trash2 size={15} /></button></div>)}</div>
             <div className="cart-summary">
               <label className="overall-discount"><span>{t('Overall discount')}</span><div><input type="number" min="0" max="100" step="0.5" value={discountPercent} onChange={(event) => setDiscountPercent(Number(event.target.value))} /><b>%</b></div></label>
               <dl><div><dt>{t('Subtotal')}</dt><dd>{formatCurrency(subtotal, language)}</dd></div>{discount > 0 && <div className="discount-line"><dt>{t('Discount')}</dt><dd>− {formatCurrency(discount, language)}</dd></div>}<div><dt>{t('Tax')}</dt><dd>{formatCurrency(tax, language)}</dd></div><div className="total-line"><dt>{t('Total payable')}</dt><dd>{formatCurrency(total, language)}</dd></div></dl>
@@ -309,8 +305,8 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
       const lineDiscount = Math.round((lineSubtotal * discountPercent / 100 + Number.EPSILON) * 100) / 100
       const lineTax = Math.round(((lineSubtotal - lineDiscount) * item.taxRate / 100 + Number.EPSILON) * 100) / 100
       return {
-        product_name: localizedName(item.name, item.nameTranslations, language),
-        variant_name: item.variantName ? localizedName(item.variantName, item.variantNameTranslations, language) : null,
+        product_name: item.name,
+        variant_name: item.variantName,
         sku: item.sku,
         quantity: item.quantity,
         unit_price: item.price,
@@ -412,9 +408,9 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
             <article className={`invoice-preview invoice-layout-${design.layout}`} style={invoiceStyle}>
               <header className="invoice-preview-head"><div className="invoice-shop-mark">{completed.business.logo_url ? <img src={completed.business.logo_url} alt="" /> : completed.business.name.slice(0, 1).toUpperCase()}</div><div className="invoice-shop-details"><strong>{completed.business.name}</strong>{completed.business.address && <span>{completed.business.address}</span>}{completed.business.phone && <span>{completed.business.phone}</span>}{design.showGst && completed.business.gstin && <span>GSTIN: {completed.business.gstin}</span>}</div><div className="invoice-number"><span>{design.title}</span><strong>{completed.invoiceNumber}</strong><small>{new Date(completed.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</small></div></header>
               {design.showCustomer && <section className="invoice-customer"><span>BILLED TO</span><strong>{completed.customerName || 'Walk-in customer'}</strong>{completed.customerPhone && <small>{completed.customerPhone}</small>}</section>}
-              <div className="invoice-table-scroll"><table className="invoice-items-table"><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Tax</th><th>Amount</th></tr></thead><tbody>{completed.items.map((item, index) => <tr key={`${item.product_name}-${index}`}><td><strong>{item.product_name}</strong>{item.variant_name && <small>{item.variant_name}</small>}{item.sku && <small>SKU {item.sku}</small>}{item.discount_amount > 0 && <small>Discount {formatCurrency(item.discount_amount)}</small>}</td><td>{item.quantity}</td><td>{formatCurrency(item.unit_price)}</td><td>{item.tax_rate}%</td><td>{formatCurrency(item.line_total)}</td></tr>)}</tbody></table></div>
-              <section className="invoice-totals"><div><span>Subtotal</span><strong>{formatCurrency(completed.subtotal)}</strong></div>{completed.discount > 0 && <div className="invoice-discount"><span>Discount</span><strong>− {formatCurrency(completed.discount)}</strong></div>}<div><span>Tax</span><strong>{formatCurrency(completed.tax)}</strong></div><div className="invoice-grand-total"><span>Total payable</span><strong>{formatCurrency(completed.total)}</strong></div></section>
-              <section className="invoice-payment"><span>PAYMENT</span><strong>{completed.paymentMethod.replace('_', ' ').toUpperCase()}</strong><small className={completed.paymentStatus === 'pending' ? 'payment-pending' : 'payment-paid'}>{completed.paymentStatus === 'pending' ? 'Awaiting provider confirmation' : 'Payment recorded'}</small>{completed.paymentMethod === 'cash' && <><div><span>Cash received</span><b>{formatCurrency(completed.amountReceived)}</b></div>{completed.change > 0 && <div><span>Change returned</span><b>{formatCurrency(completed.change)}</b></div>}</>}</section>
+              <div className="invoice-table-scroll"><table className="invoice-items-table"><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Tax</th><th>Amount</th></tr></thead><tbody>{completed.items.map((item, index) => <tr key={`${item.product_name}-${index}`}><td><strong>{item.product_name}</strong>{item.variant_name && <small>{item.variant_name}</small>}{item.sku && <small>SKU {item.sku}</small>}{item.discount_amount > 0 && <small>Discount {formatCurrency(item.discount_amount, language)}</small>}</td><td>{item.quantity}</td><td>{formatCurrency(item.unit_price, language)}</td><td>{item.tax_rate}%</td><td>{formatCurrency(item.line_total, language)}</td></tr>)}</tbody></table></div>
+              <section className="invoice-totals"><div><span>Subtotal</span><strong>{formatCurrency(completed.subtotal, language)}</strong></div>{completed.discount > 0 && <div className="invoice-discount"><span>Discount</span><strong>− {formatCurrency(completed.discount, language)}</strong></div>}<div><span>Tax</span><strong>{formatCurrency(completed.tax, language)}</strong></div><div className="invoice-grand-total"><span>Total payable</span><strong>{formatCurrency(completed.total, language)}</strong></div></section>
+              <section className="invoice-payment"><span>PAYMENT</span><strong>{completed.paymentMethod.replace('_', ' ').toUpperCase()}</strong><small className={completed.paymentStatus === 'pending' ? 'payment-pending' : 'payment-paid'}>{completed.paymentStatus === 'pending' ? 'Awaiting provider confirmation' : 'Payment recorded'}</small>{completed.paymentMethod === 'cash' && <><div><span>Cash received</span><b>{formatCurrency(completed.amountReceived, language)}</b></div>{completed.change > 0 && <div><span>Change returned</span><b>{formatCurrency(completed.change, language)}</b></div>}</>}</section>
               <footer className="invoice-preview-footer">{design.thankYou}{design.terms && <small>{design.terms}</small>}</footer>
             </article>
           </div>
@@ -433,7 +429,7 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
           {error && <div className="form-message form-error checkout-error">{error}</div>}
           <section className="checkout-section"><h3>{t('Customer details')}</h3><div className="walk-in-row"><button type="button" className="walk-in-button active"><Check size={13} /> {t('Walk-in customer')}</button><span>{t('Customer details are optional')}</span></div><div className="checkout-fields"><label>{t('Mobile number')}<input inputMode="tel" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="+91 98765 43210" /></label><label>{t('Customer name')}<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder={t('Optional')} /></label></div></section>
           <section className="checkout-section"><h3>{t('Payment method')}</h3><div className="payment-options"><PaymentOption active={paymentMethod === 'cash'} icon={<Banknote size={19} />} title={t('Cash')} subtitle={t('Pay at counter')} onClick={() => setPaymentMethod('cash')} /><PaymentOption active={paymentMethod === 'upi'} icon={<Smartphone size={19} />} title={t('UPI')} subtitle={t('QR or app')} onClick={() => setPaymentMethod('upi')} /><PaymentOption active={paymentMethod === 'card'} icon={<WalletCards size={19} />} title={t('Card')} subtitle={t('Debit or credit')} onClick={() => setPaymentMethod('card')} /><PaymentOption active={paymentMethod === 'bank'} icon={<Banknote size={19} />} title={t('Bank')} subtitle={t('Transfer')} onClick={() => setPaymentMethod('bank')} /></div></section>
-          {paymentMethod === 'cash' && <section className="cash-section"><div><span>{t('Amount payable')}</span><strong>{formatCurrency(total)}</strong></div><label>{t('Cash received')}<input type="number" min={total} step="0.01" value={cashReceived} onChange={(event) => setCashReceived(event.target.value)} placeholder={total.toFixed(2)} /></label><div className={balance >= 0 ? 'change-box positive' : 'change-box'}><span>{t('Balance to return')}</span><strong>{formatCurrency(Math.max(0, balance))}</strong></div></section>}
+          {paymentMethod === 'cash' && <section className="cash-section"><div><span>{t('Amount payable')}</span><strong>{formatCurrency(total, language)}</strong></div><label>{t('Cash received')}<input type="number" min={total} step="0.01" value={cashReceived} onChange={(event) => setCashReceived(event.target.value)} placeholder={total.toFixed(2)} /></label><div className={balance >= 0 ? 'change-box positive' : 'change-box'}><span>{t('Balance to return')}</span><strong>{formatCurrency(Math.max(0, balance), language)}</strong></div></section>}
           {paymentMethod === 'upi' && <div className="upi-confirmation">{upiId ? <QRCodeSVG value={`upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('Ledgerly Shop')}&am=${total.toFixed(2)}&cu=INR`} size={96} /> : <span className="upi-empty"><Smartphone size={22} /></span>}<div><strong>{t('UPI verification required')}</strong><p>{upiId ? `Pay to ${upiId}` : t('Add a configured UPI ID in Settings before requesting customer payment.')}</p><label>{t('Payment reference')}<input value={paymentReference} onChange={(event) => setPaymentReference(event.target.value)} placeholder="UPI transaction / UTR" /></label></div></div>}
           {paymentMethod !== 'cash' && paymentMethod !== 'upi' && <div className="payment-notice"><WalletCards size={18} /><span><strong>{t('Manual confirmation')}</strong> {t('Record this payment only after the provider or bank confirms it.')}</span></div>}
         </form>
