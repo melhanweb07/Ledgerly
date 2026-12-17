@@ -571,6 +571,7 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
   const [invoiceBusy, setInvoiceBusy] = useState(false)
   const [invoiceMessage, setInvoiceMessage] = useState('')
   const [shareSettingsSaved, setShareSettingsSaved] = useState(false)
+  const [qrMessage, setQrMessage] = useState('')
   const shareUrl = `${window.location.origin}/shop/${businessId}`
 
   useEffect(() => {
@@ -668,16 +669,53 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
     setInvoiceBusy(false)
   }
 
-  function downloadShopQr() {
+  function downloadShopQr(format: 'png' | 'jpeg') {
     const svg = document.querySelector<SVGSVGElement>('#shop-order-qr svg')
     if (!svg) return
-    const source = new XMLSerializer().serializeToString(svg)
-    const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${name.trim().replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'shop'}-order-qr.svg`
-    link.click()
-    URL.revokeObjectURL(url)
+    setQrMessage('')
+
+    const exportSvg = svg.cloneNode(true) as SVGSVGElement
+    exportSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    const svgUrl = URL.createObjectURL(new Blob(
+      [new XMLSerializer().serializeToString(exportSvg)],
+      { type: 'image/svg+xml;charset=utf-8' },
+    ))
+    const image = new Image()
+    image.onload = () => {
+      const size = 1200
+      const canvas = document.createElement('canvas')
+      canvas.width = size
+      canvas.height = size
+      const context = canvas.getContext('2d')
+      if (!context) {
+        URL.revokeObjectURL(svgUrl)
+        setQrMessage(t('QR image could not be generated. Please try again.'))
+        return
+      }
+      context.fillStyle = '#ffffff'
+      context.fillRect(0, 0, size, size)
+      context.drawImage(image, 0, 0, size, size)
+      URL.revokeObjectURL(svgUrl)
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          setQrMessage(t('QR image could not be generated. Please try again.'))
+          return
+        }
+        const downloadUrl = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = downloadUrl
+        link.download = `${name.trim().replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'shop'}-order-qr.${format === 'jpeg' ? 'jpg' : 'png'}`
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000)
+      }, format === 'jpeg' ? 'image/jpeg' : 'image/png', 0.96)
+    }
+    image.onerror = () => {
+      URL.revokeObjectURL(svgUrl)
+      setQrMessage(t('QR image could not be generated. Please try again.'))
+    }
+    image.src = svgUrl
   }
 
   const invoicePreviewStyle = {
@@ -717,9 +755,16 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
       </div>
       <article className="shop-order-qr-card">
         <div className="shop-order-qr-copy"><span>{t('CUSTOMER ORDERING')}</span><h3>{name || t('Your shop name')}</h3><p>{shareDescription || t('Scan to browse products and place an order at the shop.')}</p></div>
-        {shareEnabled && shareSettingsSaved ? <div id="shop-order-qr" className="shop-order-qr"><QRCodeSVG value={shareUrl} size={188} level="H" marginSize={3} /><span>{t('Scan to order')}</span></div> : <div className="shop-order-qr-unavailable">{t('Enable customer ordering and save settings to create your QR code.')}</div>}
+        <div className="shop-order-qr-panel">
+          {shareEnabled && shareSettingsSaved ? <div id="shop-order-qr" className="shop-order-qr"><QRCodeSVG value={shareUrl} size={188} level="H" marginSize={3} /><span>{t('Scan to order')}</span></div> : <div className="shop-order-qr-unavailable">{t('Enable customer ordering and save settings to create your QR code.')}</div>}
+          <div className="shop-order-qr-downloads">
+            <span>{t('DOWNLOAD QR AS')}</span>
+            <button type="button" className="button button-secondary" onClick={() => downloadShopQr('png')} disabled={!shareEnabled || !shareSettingsSaved || busy}><Download size={14} /> PNG</button>
+            <button type="button" className="button button-secondary" onClick={() => downloadShopQr('jpeg')} disabled={!shareEnabled || !shareSettingsSaved || busy}><Download size={14} /> JPEG</button>
+          </div>
+        </div>
       </article>
-      <div className="shop-share-actions"><button type="button" className="button button-primary" onClick={downloadShopQr} disabled={!shareEnabled || !shareSettingsSaved || busy}><Download size={14} /> {t('Download order QR')}</button></div>
+      {qrMessage && <div className="form-message form-error" role="alert">{qrMessage}</div>}
     </section>
     <section><h2>{t('Payment methods')}</h2><div className="settings-grid"><label>UPI ID<input value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="shop@bank" /><small>{t('Used to form a customer payment QR. Display alone does not confirm payment.')}</small></label></div></section>
     {message && <div className={message.includes('saved') ? 'form-message form-success' : 'form-message form-error'}>{message}</div>}
