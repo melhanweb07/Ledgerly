@@ -306,12 +306,16 @@ export function OrdersPage({ businessId }: ModuleProps) {
     id: string; order_number: string; customer_name: string; customer_phone: string;
     status: 'pending' | 'accepted' | 'invoiced' | 'cancelled';
     subtotal: number; tax_total: number; grand_total: number; invoice_id: string | null;
-    created_at: string; items: OrderItem[]
+    invoicePaid: boolean; created_at: string; items: OrderItem[]
   }
+  type OrderPaymentMethod = 'cash' | 'upi' | 'card' | 'bank_transfer' | 'other'
   const [orders, setOrders] = useState<ShopOrder[]>([])
   const [loading, setLoading] = useState(true)
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [paymentOrder, setPaymentOrder] = useState<ShopOrder | null>(null)
+  const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod | ''>('')
+  const [paymentReference, setPaymentReference] = useState('')
 
   async function load() {
     if (!supabase) {
@@ -337,17 +341,26 @@ export function OrdersPage({ businessId }: ModuleProps) {
         .eq('business_id', businessId)
         .in('order_id', orderIds)
       : { data: [], error: null }
-    if (itemResult.error) setError(itemResult.error.message)
-    else {
+    const invoiceIds = rows.flatMap((order) => order.invoice_id ? [order.invoice_id] : [])
+    const invoiceResult = invoiceIds.length
+      ? await supabase.from('invoices').select('id,status').eq('business_id', businessId).in('id', invoiceIds)
+      : { data: [], error: null }
+    if (itemResult.error || invoiceResult.error) {
+      setError(itemResult.error?.message ?? invoiceResult.error?.message ?? '')
+    } else {
       const itemsByOrder = new Map<string, OrderItem[]>()
       for (const item of itemResult.data ?? []) {
         const orderItems = itemsByOrder.get(item.order_id) ?? []
         orderItems.push(item as OrderItem)
         itemsByOrder.set(item.order_id, orderItems)
       }
+      const paidInvoiceIds = new Set((invoiceResult.data ?? [])
+        .filter((invoice) => invoice.status === 'paid')
+        .map((invoice) => invoice.id))
       setOrders(rows.map((order) => ({
         ...order,
         status: order.status as ShopOrder['status'],
+        invoicePaid: order.invoice_id ? paidInvoiceIds.has(order.invoice_id) : false,
         items: itemsByOrder.get(order.id) ?? [],
       })) as ShopOrder[])
       setError('')
@@ -372,7 +385,7 @@ export function OrdersPage({ businessId }: ModuleProps) {
 
   async function downloadInvoice(invoiceId: string) {
     if (!supabase) return
-    const [invoiceResult, itemResult] = await Promise.all([
+    const [invoiceResult, itemResult, paymentResult] = await Promise.all([
       supabase.from('invoices')
         .select('invoice_number,customer_name,customer_phone,subtotal,discount_total,tax_total,grand_total,status,created_at,business_snapshot,invoice_snapshot')
         .eq('business_id', businessId)
@@ -382,12 +395,19 @@ export function OrdersPage({ businessId }: ModuleProps) {
         .select('product_name,variant_name,sku,quantity,unit_price,discount_amount,tax_rate,tax_amount,line_total')
         .eq('business_id', businessId)
         .eq('invoice_id', invoiceId),
+      supabase.from('payments')
+        .select('payment_method,status,amount')
+        .eq('business_id', businessId)
+        .eq('invoice_id', invoiceId)
+        .order('created_at', { ascending: false })
+        .limit(1),
     ])
-    if (invoiceResult.error || itemResult.error) {
-      setError(invoiceResult.error?.message ?? itemResult.error?.message ?? t('Could not load invoice.'))
+    if (invoiceResult.error || itemResult.error || paymentResult.error) {
+      setError(invoiceResult.error?.message ?? itemResult.error?.message ?? paymentResult.error?.message ?? t('Could not load invoice.'))
       return
     }
     const invoice = invoiceResult.data
+    const payment = paymentResult.data?.[0]
     const snapshot = invoice.business_snapshot as InvoicePdfData['business']
     const invoiceSnapshot = invoice.invoice_snapshot as { design?: unknown } | null
     downloadInvoicePdf({
@@ -401,9 +421,9 @@ export function OrdersPage({ businessId }: ModuleProps) {
       discount: Number(invoice.discount_total),
       tax: Number(invoice.tax_total),
       total: Number(invoice.grand_total),
-      paymentMethod: 'other',
-      paymentStatus: invoice.status,
-      amountReceived: 0,
+      paymentMethod: payment?.payment_method ?? 'other',
+      paymentStatus: payment?.status ?? invoice.status,
+      amountReceived: Number(payment?.amount ?? 0),
       change: 0,
       design: parseInvoiceDesign(invoiceSnapshot?.design),
     })
@@ -427,6 +447,30 @@ export function OrdersPage({ businessId }: ModuleProps) {
     setBusyOrderId(null)
   }
 
+  async function confirmOrderPayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!supabase || !paymentOrder || !paymentMethod) return
+    setBusyOrderId(paymentOrder.id)
+    setError('')
+    const { data, error: resultError } = await supabase.rpc('confirm_public_shop_order_payment', {
+      target_order_id: paymentOrder.id,
+      payment_method: paymentMethod,
+      payment_reference: paymentReference.trim() || null,
+    })
+    if (resultError) {
+      setError(resultError.message)
+      setBusyOrderId(null)
+      return
+    }
+    const result = data as { invoice_id: string }
+    setPaymentOrder(null)
+    setPaymentMethod('')
+    setPaymentReference('')
+    await load()
+    await downloadInvoice(result.invoice_id)
+    setBusyOrderId(null)
+  }
+
   return <div className="module-page">
     <div className="module-header"><div><p className="eyebrow muted">{t('CUSTOMER ORDERS')}</p><h1>{t('Orders')}</h1><p>{t('Review customer orders and prepare their invoices.')}</p></div><button className="button button-secondary" onClick={() => void load()}><Download size={14} /> {t('Refresh')}</button></div>
     {error && <div className="form-message form-error" role="alert">{error}</div>}
@@ -435,18 +479,31 @@ export function OrdersPage({ businessId }: ModuleProps) {
         <article className="customer-order-card" key={order.id}>
           <header className="customer-order-header">
             <div><p className="eyebrow muted">{t('Order')} {order.order_number}</p><h2>{order.customer_name}</h2><a href={`tel:${order.customer_phone}`}>{order.customer_phone}</a></div>
-            <div className="customer-order-meta"><span className={`status-pill ${order.status === 'invoiced' ? 'paid' : order.status === 'cancelled' ? 'void' : 'pending'}`}>{t(order.status)}</span><time>{new Date(order.created_at).toLocaleString(localeForLanguage(language), { dateStyle: 'medium', timeStyle: 'short' })}</time></div>
+            <div className="customer-order-meta"><span className={`status-pill ${order.status === 'cancelled' ? 'void' : order.invoicePaid ? 'paid' : 'pending'}`}>{t(order.status)}</span>{order.invoicePaid && <span className="status-pill paid">{t('Payment confirmed')}</span>}<time>{new Date(order.created_at).toLocaleString(localeForLanguage(language), { dateStyle: 'medium', timeStyle: 'short' })}</time></div>
           </header>
           <div className="customer-order-items">{order.items.map((item) => <div key={item.id}><span><strong>{item.product_name}</strong><small>{item.variant_name} · {item.quantity} × {money(Number(item.unit_price), language)}</small></span><b>{money(Number(item.line_total), language)}</b></div>)}</div>
           <div className="customer-order-total"><span>{t('Total payable')}</span><strong>{money(Number(order.grand_total), language)}</strong></div>
           <footer className="customer-order-actions">
             {order.status === 'pending' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Decline order')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'accepted')}><Check size={14} /> {t('Accept order')}</button></>}
-            {order.status === 'accepted' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Cancel order')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => void createInvoice(order)}><Download size={14} /> {busyOrderId === order.id ? t('Preparing…') : t('Create and download invoice')}</button></>}
-            {order.status === 'invoiced' && order.invoice_id && <button className="button button-secondary" onClick={() => void downloadInvoice(order.invoice_id!)}><Download size={14} /> {t('Download invoice')}</button>}
+            {order.status === 'accepted' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Cancel order')}</button><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void createInvoice(order)}><Download size={14} /> {busyOrderId === order.id ? t('Preparing…') : t('Create and download invoice')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button></>}
+            {order.status === 'invoiced' && order.invoice_id && <><button className="button button-secondary" onClick={() => void downloadInvoice(order.invoice_id!)}><Download size={14} /> {t('Download invoice')}</button>{!order.invoicePaid && <button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button>}</>}
           </footer>
         </article>
       ))}</div>
     )}
+    {paymentOrder && <div className="modal-layer payment-confirmation-layer">
+      <button type="button" className="modal-backdrop" aria-label={t('Cancel')} disabled={busyOrderId === paymentOrder.id} onClick={() => setPaymentOrder(null)} />
+      <form className="editor-modal order-payment-modal" onSubmit={(event) => void confirmOrderPayment(event)}>
+        <header><div><p className="eyebrow muted">{t('Order')} {paymentOrder.order_number}</p><h2>{t('Confirm payment')}</h2></div><button type="button" className="icon-button" aria-label={t('Cancel')} onClick={() => setPaymentOrder(null)}>×</button></header>
+        <div className="order-payment-content">
+          <p>{t('Confirm only after you have received and verified the payment.')}</p>
+          <strong>{money(Number(paymentOrder.grand_total), language)}</strong>
+          <label>{t('Payment method')}<select required value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value as OrderPaymentMethod | '')}><option value="">{t('Select payment method')}</option><option value="cash">{t('Cash')}</option><option value="upi">{t('UPI')}</option><option value="card">{t('Card')}</option><option value="bank_transfer">{t('Bank transfer')}</option><option value="other">{t('Other')}</option></select></label>
+          <label>{t('Payment reference')} <span className="optional-label">{t('Optional')}</span><input value={paymentReference} maxLength={150} onChange={(event) => setPaymentReference(event.target.value)} /></label>
+        </div>
+        <footer><button type="button" className="button button-secondary" disabled={busyOrderId === paymentOrder.id} onClick={() => setPaymentOrder(null)}>{t('Cancel')}</button><button className="button button-primary" type="submit" disabled={!paymentMethod || busyOrderId === paymentOrder.id}>{busyOrderId === paymentOrder.id ? t('Processing…') : t('Confirm payment')}</button></footer>
+      </form>
+    </div>}
   </div>
 }
 
