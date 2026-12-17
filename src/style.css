@@ -73,6 +73,10 @@ a { color: inherit; text-decoration: none; }
 .auth-form input::placeholder { color: #adb4ae; }
 .auth-form input:focus, .auth-form select:focus { border-color: #6ea889; box-shadow: 0 0 0 3px #27865b12; }
 .auth-submit { width: 100%; height: 46px; margin-top: 3px; }
+.admin-auth-option { display: grid; justify-items: center; gap: 9px; margin-top: 18px; padding-top: 16px; border-top: 1px solid #edf0ec; }
+.admin-auth-option > span { color: #788178; font-size: 10px; }
+.admin-auth-option .button { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 43px; font-size: 11px; }
+.admin-auth-option small { color: #969e97; font-size: 9px; }
 .config-hint, .form-message { display: flex; align-items: flex-start; gap: 9px; padding: 11px 12px; border-radius: 8px; font-size: 11px; line-height: 1.5; }
 .config-hint { color: #756137; background: #fbf7eb; border: 1px solid #f1e8d0; }
 .config-hint svg { flex: 0 0 auto; margin-top: 1px; }

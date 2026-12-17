@@ -24,6 +24,7 @@ const navigation = [
   { title: 'Manage', items: [{ label: 'Products', path: '/app/products', icon: Boxes }, { label: 'Customers', path: '/app/customers', icon: Users }, { label: 'Transactions', path: '/app/transactions', icon: FileText }] },
   { title: 'Business', items: [{ label: 'Reports', path: '/app/reports', icon: BarChart3 }, { label: 'Settings', path: '/app/settings', icon: Settings2 }] },
 ]
+const PLATFORM_ADMIN_EMAIL = 'melhan922@gmail.com'
 
 function App() {
   const { user, loading } = useAuth()
@@ -98,6 +99,27 @@ function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
 
+  async function signInAsPlatformAdmin() {
+    setError('')
+    setNotice('')
+    if (!supabase) {
+      setError('Connect Supabase to enable account access.')
+      return
+    }
+    setBusy(true)
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}/super-admin`,
+        queryParams: { login_hint: PLATFORM_ADMIN_EMAIL },
+      },
+    })
+    if (oauthError) {
+      setBusy(false)
+      setError(oauthError.message)
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
@@ -152,12 +174,17 @@ function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
             {notice && <div className="form-message form-success">{notice}</div>}
             <button className="button button-primary auth-submit" disabled={busy}>{busy ? 'Please wait…' : isSignup ? 'Create account' : 'Sign in'}<ArrowRight size={17} /></button>
           </form>
+          {!isSignup && <div className="admin-auth-option"><span>Platform administrator?</span><button type="button" className="button button-secondary" onClick={() => void signInAsPlatformAdmin()} disabled={busy}><GoogleMark /> Continue with Google</button><small>Use the authorized admin Google account.</small></div>}
           <div className="auth-switch">{isSignup ? 'Already have an account?' : 'New to Ledgerly?'} <button onClick={() => { setIsSignup(!isSignup); setError(''); setNotice('') }}>{isSignup ? 'Sign in' : 'Create an account'}</button></div>
         </div>
         <div className="auth-legal"><span>© 2026 Ledgerly</span><span>Privacy&nbsp; · &nbsp;Terms</span></div>
       </section>
     </main>
   )
+}
+
+function GoogleMark() {
+  return <svg aria-hidden="true" viewBox="0 0 48 48" width="16" height="16"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.27 5.48-4.77 7.18l7.71 5.98c4.5-4.16 7.1-10.29 7.1-17.63Z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.75-4.59l-7.98-6.2A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.97-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.82l-7.72-5.98c-2.14 1.44-4.89 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
 }
 
 function SetupPage({ onCreated }: { onCreated: () => void }) {
