@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import PwaControls from './components/PwaControls'
 import { AuthProvider } from './auth/AuthProvider'
+import { LanguageProvider } from './i18n/LanguageContext'
 import './style.css'
 
 const queryClient = new QueryClient({
@@ -21,8 +22,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AuthProvider>
-          <App />
-          <PwaControls />
+          <LanguageProvider>
+            <App />
+            <PwaControls />
+          </LanguageProvider>
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

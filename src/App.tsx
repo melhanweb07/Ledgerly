@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from './auth/AuthProvider'
 import { supabase, supabaseConfigured } from './lib/supabase'
+import { localeForLanguage, useLanguage, type AppLanguage } from './i18n/LanguageContext'
 import BillingPage from './components/BillingPage'
 import PublicShopPage from './components/PublicShopPage'
 import SuperAdminPage from './components/SuperAdminPage'
@@ -233,6 +234,7 @@ function SetupPage({ onCreated }: { onCreated: () => void }) {
 
 function Workspace({ member }: { member: Member | null }) {
   const { user } = useAuth()
+  const { language, setLanguage, t } = useLanguage()
   const location = useLocation()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -249,6 +251,34 @@ function Workspace({ member }: { member: Member | null }) {
     })
     return () => { active = false }
   }, [user?.id])
+
+  useEffect(() => {
+    let active = true
+    if (!supabase || !member?.business_id) return
+    void supabase.from('business_settings').select('language_code')
+      .eq('business_id', member.business_id).maybeSingle()
+      .then(({ data, error }) => {
+        if (error) {
+          console.error('Unable to load workspace language:', error.message)
+          return
+        }
+        if (active && (data?.language_code === 'en' || data?.language_code === 'hi' || data?.language_code === 'ta')) {
+          setLanguage(data.language_code)
+        }
+      })
+    return () => { active = false }
+  }, [member?.business_id, setLanguage])
+
+  async function changeLanguage(nextLanguage: AppLanguage) {
+    setLanguage(nextLanguage)
+    if (!supabase || !member?.business_id) return
+    const { error } = await supabase.from('business_settings').upsert(
+      { business_id: member.business_id, language_code: nextLanguage },
+      { onConflict: 'business_id' },
+    )
+    if (error) setAuthActionError(t('Could not save language') + `: ${error.message}`)
+    else setAuthActionError('')
+  }
 
   async function signOut() {
     if (supabase) {
@@ -267,14 +297,14 @@ function Workspace({ member }: { member: Member | null }) {
         <div className="sidebar-brand"><Link className="brand" to="/app"><span className="brand-mark"><Store size={19} /></span> ledgerly</Link><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label="Close navigation"><X size={18} /></button></div>
         <button className="business-switcher"><span className="business-avatar">{business?.name.slice(0, 1).toUpperCase() || 'L'}</span><span className="business-info"><strong>{business?.name || 'Your business'}</strong><small>{member?.role === 'owner' ? 'Owner workspace' : 'Business workspace'}</small></span><ChevronDown size={15} /></button>
         <nav className="main-nav" aria-label="Main navigation">
-          {navigation.map((group) => <div className="nav-group" key={group.title}><span className="nav-heading">{group.title}</span>{group.items.map(({ label, path, icon: Icon }) => <Link key={path} to={path} onClick={() => setMenuOpen(false)} className={`nav-link ${location.pathname === path ? 'nav-active' : ''}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span>{label === 'Billing' && <span className="nav-new">POS</span>}</Link>)}</div>)}
-          {isPlatformAdmin && <div className="nav-group"><span className="nav-heading">Platform</span><Link to="/super-admin" onClick={() => setMenuOpen(false)} className={`nav-link ${location.pathname === '/super-admin' ? 'nav-active' : ''}`}><ShieldCheck size={18} strokeWidth={1.8} /><span>Super Admin</span></Link></div>}
+          {navigation.map((group) => <div className="nav-group" key={group.title}><span className="nav-heading">{t(group.title)}</span>{group.items.map(({ label, path, icon: Icon }) => <Link key={path} to={path} onClick={() => setMenuOpen(false)} className={`nav-link ${location.pathname === path ? 'nav-active' : ''}`}><Icon size={18} strokeWidth={1.8} /><span>{t(label)}</span>{label === 'Billing' && <span className="nav-new">POS</span>}</Link>)}</div>)}
+          {isPlatformAdmin && <div className="nav-group"><span className="nav-heading">{t('Platform')}</span><Link to="/super-admin" onClick={() => setMenuOpen(false)} className={`nav-link ${location.pathname === '/super-admin' ? 'nav-active' : ''}`}><ShieldCheck size={18} strokeWidth={1.8} /><span>{t('Super Admin')}</span></Link></div>}
         </nav>
-        <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><CircleHelp size={17} /></div><strong>Need a hand?</strong><span>We’re here to help you get started.</span><button>Visit help center <ArrowRight size={13} /></button></div><div className="user-profile"><div className="user-avatar">{displayName.slice(0, 1).toUpperCase()}</div><div className="user-details"><strong>{displayName}</strong><span>{user?.email}</span></div><button className="icon-button" onClick={signOut} aria-label="Sign out"><LogOut size={17} /></button></div></div>
+        <div className="sidebar-bottom"><label className="workspace-language"><span>{t('Language')}</span><select value={language} onChange={(event) => void changeLanguage(event.target.value as AppLanguage)} aria-label={t('Interface language')}><option value="en">{t('English')}</option><option value="hi">{t('Hindi')}</option><option value="ta">{t('Tamil')}</option></select></label><div className="help-card"><div className="help-icon"><CircleHelp size={17} /></div><strong>{t('Need a hand?')}</strong><span>{t('We’re here to help you get started.')}</span><button>{t('Visit help center')} <ArrowRight size={13} /></button></div><div className="user-profile"><div className="user-avatar">{displayName.slice(0, 1).toUpperCase()}</div><div className="user-details"><strong>{displayName}</strong><span>{user?.email}</span></div><button className="icon-button" onClick={signOut} aria-label={t('Sign out')}><LogOut size={17} /></button></div></div>
       </aside>
       {menuOpen && <button className="sidebar-scrim" onClick={() => setMenuOpen(false)} aria-label="Close navigation overlay" />}
       <main className="main-content">
-        <header className="topbar"><button className="icon-button mobile-menu" onClick={() => setMenuOpen(true)} aria-label="Open navigation"><Menu size={19} /></button><div className="breadcrumb"><span>Workspace</span><span className="breadcrumb-slash">/</span><strong>{pageTitle(location.pathname)}</strong></div><div className="topbar-actions"><div className="today-label">{new Intl.DateTimeFormat('en-IN', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}</div><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button><div className="topbar-divider" /><button className="topbar-user" onClick={signOut}><span className="user-avatar small-avatar">{displayName.slice(0, 1).toUpperCase()}</span><ChevronDown size={14} /></button></div></header>
+        <header className="topbar"><button className="icon-button mobile-menu" onClick={() => setMenuOpen(true)} aria-label={t('Open navigation')}><Menu size={19} /></button><div className="breadcrumb"><span>{t('Workspace')}</span><span className="breadcrumb-slash">/</span><strong>{t(pageTitle(location.pathname))}</strong></div><div className="topbar-actions"><label className="topbar-language" aria-label={t('Interface language')}><span>{t('Language')}</span><select value={language} onChange={(event) => void changeLanguage(event.target.value as AppLanguage)}><option value="en">EN</option><option value="hi">हि</option><option value="ta">த</option></select></label><div className="today-label">{new Intl.DateTimeFormat(localeForLanguage(language), { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}</div><button className="icon-button notification-button" aria-label={t('Notifications')}><Bell size={18} /><i /></button><div className="topbar-divider" /><button className="topbar-user" onClick={signOut}><span className="user-avatar small-avatar">{displayName.slice(0, 1).toUpperCase()}</span><ChevronDown size={14} /></button></div></header>
         {authActionError && <div className="form-message form-error workspace-alert" role="alert">{authActionError}</div>}
         {location.pathname === '/app'
           ? <Dashboard businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} displayName={displayName} />
@@ -303,6 +333,7 @@ function pageTitle(path: string) {
 
 function Dashboard({ businessId, businessName, displayName }: { businessId: string; businessName: string; displayName: string }) {
   const navigate = useNavigate()
+  const { language, t } = useLanguage()
   const [metrics, setMetrics] = useState({ sales: 0, bills: 0, products: 0 })
   const [recent, setRecent] = useState<Array<{ id: string; invoice_number: string; customer_name: string | null; grand_total: number; created_at: string }>>([])
 
@@ -330,16 +361,16 @@ function Dashboard({ businessId, businessName, displayName }: { businessId: stri
 
   return (
     <div className="dashboard-page">
-      <div className="welcome-row"><div><p className="eyebrow muted">{new Intl.DateTimeFormat('en-IN', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date()).toUpperCase()}</p><h1>{greeting()}, {displayName.split(' ')[0]} <span className="wave">✦</span></h1><p className="welcome-subtitle">Here’s your business at a glance.</p></div><button className="button button-primary" onClick={() => navigate('/app/billing')}><ShoppingBag size={17} /> Start a bill</button></div>
-      <section className="welcome-banner"><div className="banner-copy"><span className="banner-kicker"><Sparkles size={14} /> YOUR WORKSPACE IS READY</span><h2>{businessName}, meet your new<br />favorite way to do business.</h2><p>Set up your products and take your first payment. Everything else can grow from here.</p><button className="banner-link" onClick={() => navigate('/app/products')}>Add your first product <ArrowRight size={15} /></button></div><div className="banner-art" aria-hidden="true"><div className="art-circle circle-back" /><div className="art-circle circle-front"><ShoppingBag size={42} /></div><div className="art-chip chip-one"><Check size={14} /> Ready to go</div><div className="art-chip chip-two"><CreditCard size={16} /> One simple bill</div><div className="art-sparkle sparkle-one">✳</div><div className="art-sparkle sparkle-two">✦</div></div></section>
-      <div className="section-heading"><div><h2>Your overview</h2><p>Once you make a sale, your business insights will show up here.</p></div><button className="date-filter">Today <ChevronDown size={15} /></button></div>
+      <div className="welcome-row"><div><p className="eyebrow muted">{new Intl.DateTimeFormat(localeForLanguage(language), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date()).toUpperCase()}</p><h1>{language === 'hi' ? `${displayName.split(' ')[0]} जी, नमस्ते` : language === 'ta' ? `வணக்கம், ${displayName.split(' ')[0]}` : `${greeting()}, ${displayName.split(' ')[0]}`} <span className="wave">✦</span></h1><p className="welcome-subtitle">{t('Here’s your business at a glance.')}</p></div><button className="button button-primary" onClick={() => navigate('/app/billing')}><ShoppingBag size={17} /> {t('Start a bill')}</button></div>
+      <section className="welcome-banner"><div className="banner-copy"><span className="banner-kicker"><Sparkles size={14} /> {t('YOUR WORKSPACE IS READY')}</span><h2>{businessName}, {t('meet your new favorite way to do business.')}</h2><p>{t('Set up your products and take your first payment. Everything else can grow from here.')}</p><button className="banner-link" onClick={() => navigate('/app/products')}>{t('Add your first product')} <ArrowRight size={15} /></button></div><div className="banner-art" aria-hidden="true"><div className="art-circle circle-back" /><div className="art-circle circle-front"><ShoppingBag size={42} /></div><div className="art-chip chip-one"><Check size={14} /> {t('Ready to go')}</div><div className="art-chip chip-two"><CreditCard size={16} /> {t('One simple bill')}</div><div className="art-sparkle sparkle-one">✳</div><div className="art-sparkle sparkle-two">✦</div></div></section>
+      <div className="section-heading"><div><h2>{t('Your overview')}</h2><p>{t('Once you make a sale, your business insights will show up here.')}</p></div><button className="date-filter">{t('Today')} <ChevronDown size={15} /></button></div>
       <section className="metric-grid" aria-label="Business metrics">
-        <MetricCard label="Today’s sales" value={new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(metrics.sales)} icon={<ArrowDownLeft size={17} />} detail={metrics.sales ? 'Recorded today' : 'Sales will appear here'} />
-        <MetricCard label="Bills created" value={String(metrics.bills)} icon={<FileText size={17} />} detail={metrics.bills ? 'Created today' : 'Ready for your first bill'} />
-        <MetricCard label="Products" value={String(metrics.products)} icon={<Boxes size={17} />} detail={metrics.products ? 'Active catalog items' : 'Add products to get started'} />
+        <MetricCard label={t('Today’s sales')} value={new Intl.NumberFormat(localeForLanguage(language), { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(metrics.sales)} icon={<ArrowDownLeft size={17} />} detail={metrics.sales ? t('Recorded today') : t('Sales will appear here')} />
+        <MetricCard label={t('Bills created')} value={String(metrics.bills)} icon={<FileText size={17} />} detail={metrics.bills ? t('Created today') : t('Ready for your first bill')} />
+        <MetricCard label={t('Products')} value={String(metrics.products)} icon={<Boxes size={17} />} detail={metrics.products ? t('Active catalog items') : t('Add products to get started')} />
       </section>
-      <section className="activity-card"><div className="activity-header"><div><h2>Recent activity</h2><p>Your latest business transactions will appear here.</p></div><button className="text-button" onClick={() => navigate('/app/transactions')}>View all <ArrowRight size={14} /></button></div>{recent.length === 0 ? <div className="empty-activity"><span className="empty-icon"><FileText size={22} /></span><strong>It’s a fresh start.</strong><span>When you create your first bill, you’ll find it here.</span><button onClick={() => navigate('/app/billing')}>Create your first bill <ArrowRight size={14} /></button></div> : <div className="recent-list">{recent.map((invoice) => <button key={invoice.id} onClick={() => navigate('/app/transactions')}><span className="recent-icon"><FileText size={15} /></span><span><strong>{invoice.invoice_number}</strong><small>{invoice.customer_name || 'Walk-in customer'} · {new Date(invoice.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</small></span><b>{new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(invoice.grand_total)}</b></button>)}</div>}</section>
-      <footer className="dashboard-footer"><span>Made for the way you work.</span><span><ShieldCheck size={14} /> Your data is securely separated by business</span></footer>
+      <section className="activity-card"><div className="activity-header"><div><h2>{t('Recent activity')}</h2><p>{t('Your latest business transactions will appear here.')}</p></div><button className="text-button" onClick={() => navigate('/app/transactions')}>{t('View all')} <ArrowRight size={14} /></button></div>{recent.length === 0 ? <div className="empty-activity"><span className="empty-icon"><FileText size={22} /></span><strong>{t('It’s a fresh start.')}</strong><span>{t('When you create your first bill, you’ll find it here.')}</span><button onClick={() => navigate('/app/billing')}>{t('Create your first bill')} <ArrowRight size={14} /></button></div> : <div className="recent-list">{recent.map((invoice) => <button key={invoice.id} onClick={() => navigate('/app/transactions')}><span className="recent-icon"><FileText size={15} /></span><span><strong>{invoice.invoice_number}</strong><small>{invoice.customer_name || t('Walk-in customer')} · {new Date(invoice.created_at).toLocaleTimeString(localeForLanguage(language), { hour: '2-digit', minute: '2-digit' })}</small></span><b>{new Intl.NumberFormat(localeForLanguage(language), { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(invoice.grand_total)}</b></button>)}</div>}</section>
+      <footer className="dashboard-footer"><span className="footer-credit"><img src="/minah%20tech%20web%20logo.png" alt="MINAH TECH" /><span>Developed by <strong>MINAH TECH</strong></span></span><span>{t('Made for the way you work.')}</span><span><ShieldCheck size={14} /> {t('Your data is securely separated by business')}</span></footer>
     </div>
   )
 }

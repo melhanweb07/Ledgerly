@@ -6,12 +6,16 @@ import {
 import { supabase } from '../lib/supabase'
 import { downloadInvoicePdf, type InvoiceLine } from '../lib/invoicePdf'
 import { DEFAULT_INVOICE_DESIGN, parseInvoiceDesign, type InvoiceDesign } from '../lib/invoiceDesign'
+import { localeForLanguage, localizedName, useLanguage } from '../i18n/LanguageContext'
 
 export type ModuleProps = { businessId: string; businessName: string }
 
 type VariantDraft = {
   id: string | null
   name: string
+  nameHi: string
+  nameTa: string
+  nameTranslations: Record<string, string>
   sku: string
   sellingPrice: string
   purchasePrice: string
@@ -20,20 +24,25 @@ type VariantDraft = {
 const createVariantDraft = (): VariantDraft => ({
   id: null,
   name: '',
+  nameHi: '',
+  nameTa: '',
+  nameTranslations: {},
   sku: '',
   sellingPrice: '',
   purchasePrice: '',
 })
 
-const money = (value: number) => new Intl.NumberFormat('en-IN', {
+const money = (value: number, language: 'en' | 'hi' | 'ta' = 'en') => new Intl.NumberFormat(language === 'ta' ? 'ta-IN' : language === 'hi' ? 'hi-IN' : 'en-IN', {
   style: 'currency', currency: 'INR', maximumFractionDigits: 2,
 }).format(value)
 
 export function ProductsPage({ businessId }: ModuleProps) {
+  const { language, t } = useLanguage()
   type Product = {
     id: string; name: string; sku: string | null; selling_price: number;
     purchase_price: number | null; unit: string; tax_rate: number;
     is_active: boolean; category_id: string | null;
+    name_translations: Record<string, string> | null
   }
   type Category = { id: string; name: string; is_active: boolean }
   const [products, setProducts] = useState<Product[]>([])
@@ -58,7 +67,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
     setLoading(true)
     setError('')
     const [productResult, categoryResult] = await Promise.all([
-      supabase.from('products').select('id,name,sku,selling_price,purchase_price,unit,tax_rate,is_active,category_id').eq('business_id', businessId).order('name'),
+      supabase.from('products').select('id,name,name_translations,sku,selling_price,purchase_price,unit,tax_rate,is_active,category_id').eq('business_id', businessId).order('name'),
       supabase.from('categories').select('id,name,is_active').eq('business_id', businessId).order('sort_order'),
     ])
     if (productResult.error) setError(productResult.error.message)
@@ -84,7 +93,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
     if (!supabase) return
     const { data, error: variantError } = await supabase
       .from('product_variants')
-      .select('id,name,sku,selling_price,purchase_price,is_active')
+      .select('id,name,name_translations,sku,selling_price,purchase_price,is_active')
       .eq('business_id', businessId)
       .eq('product_id', product.id)
       .eq('is_active', true)
@@ -96,6 +105,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
     const variants = (data ?? []) as Array<{
       id: string
       name: string
+      name_translations: Record<string, string> | null
       sku: string | null
       selling_price: number
       purchase_price: number | null
@@ -105,6 +115,9 @@ export function ProductsPage({ businessId }: ModuleProps) {
       ? variants.map((variant) => ({
           id: variant.id,
           name: variant.name,
+          nameHi: variant.name_translations?.hi ?? '',
+          nameTa: variant.name_translations?.ta ?? '',
+          nameTranslations: variant.name_translations ?? {},
           sku: variant.sku ?? '',
           sellingPrice: String(variant.selling_price),
           purchasePrice: variant.purchase_price === null ? '' : String(variant.purchase_price),
@@ -112,6 +125,9 @@ export function ProductsPage({ businessId }: ModuleProps) {
       : [{
         ...createVariantDraft(),
         name: product.unit,
+        nameHi: '',
+        nameTa: '',
+        nameTranslations: {},
         sku: product.sku ?? '',
         sellingPrice: String(product.selling_price),
         purchasePrice: product.purchase_price === null ? '' : String(product.purchase_price),
@@ -149,6 +165,11 @@ export function ProductsPage({ businessId }: ModuleProps) {
     const payload = {
       business_id: businessId,
       name: String(form.get('name')).trim(),
+      name_translations: {
+        ...(editing?.name_translations ?? {}),
+        hi: String(form.get('name_hi') ?? '').trim(),
+        ta: String(form.get('name_ta') ?? '').trim(),
+      },
       sku: variants[0].sku || null,
       category_id: selectedCategoryId || null,
       selling_price: variants[0].sellingPrice,
@@ -173,6 +194,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
         business_id: businessId,
         product_id: productId,
         name: variant.name,
+        name_translations: { ...variant.nameTranslations, hi: variant.nameHi.trim(), ta: variant.nameTa.trim() },
         unit: variant.name,
         sku: variant.sku || null,
         selling_price: variant.sellingPrice,
@@ -255,28 +277,33 @@ export function ProductsPage({ businessId }: ModuleProps) {
 
   const visible = products.filter((product) =>
     product.name.toLowerCase().includes(search.toLowerCase()) ||
+    localizedName(product.name, product.name_translations, language).toLowerCase().includes(search.toLowerCase()) ||
     product.sku?.toLowerCase().includes(search.toLowerCase()))
 
   return (
     <div className="module-page">
-      <div className="module-header"><div><p className="eyebrow muted">CATALOG</p><h1>Products</h1><p>Manage what your team can sell.</p></div><div className="module-header-actions"><button className="button button-secondary" onClick={() => { setCategoryError(''); setCategoryManager(true) }}><Tag size={15} /> Categories</button><button className="button button-primary" onClick={() => void openEditor()}><Plus size={16} /> Add product</button></div></div>
-      <div className="module-toolbar"><div className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search products or SKU" /></div><button className="module-filter"><Filter size={14} /> All products</button></div>
+      <div className="module-header"><div><p className="eyebrow muted">{t('CATALOG')}</p><h1>{t('Products')}</h1><p>{t('Manage what your team can sell.')}</p></div><div className="module-header-actions"><button className="button button-secondary" onClick={() => { setCategoryError(''); setCategoryManager(true) }}><Tag size={15} /> {t('Categories')}</button><button className="button button-primary" onClick={() => void openEditor()}><Plus size={16} /> {t('Add product')}</button></div></div>
+      <div className="module-toolbar"><div className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('Search products or SKU')} /></div><button className="module-filter"><Filter size={14} /> {t('All products')}</button></div>
       {error && <div className="form-message form-error">{error}</div>}
       <div className="data-card"><table><thead><tr><th>Product</th><th>SKU / barcode</th><th>Unit</th><th>Price</th><th>Status</th><th /></tr></thead><tbody>
-        {loading ? <tr><td colSpan={6}><div className="table-loading">Loading catalog…</div></td></tr> :
-          visible.length === 0 ? <tr><td colSpan={6}><div className="table-empty"><Boxes size={24} /><strong>No products yet</strong><span>Add your first product to build this catalog.</span></div></td></tr> :
-            visible.map((product) => <tr key={product.id}><td><strong>{product.name}</strong></td><td>{product.sku ?? '—'}</td><td>{product.unit}</td><td>{money(product.selling_price)}</td><td><span className={product.is_active ? 'status-pill paid' : 'status-pill void'}>{product.is_active ? 'Active' : 'Inactive'}</span></td><td><div className="row-actions"><button onClick={() => void openEditor(product)} aria-label={`Edit ${product.name}`}><Edit3 size={14} /></button><button onClick={() => void remove(product)} aria-label={`Delete ${product.name}`}><Trash2 size={14} /></button></div></td></tr>)}
+        {loading ? <tr><td colSpan={6}><div className="table-loading">{t('Loading catalog…')}</div></td></tr> :
+          visible.length === 0 ? <tr><td colSpan={6}><div className="table-empty"><Boxes size={24} /><strong>{t('No products yet')}</strong><span>{t('Add your first product to build this catalog.')}</span></div></td></tr> :
+            visible.map((product) => <tr key={product.id}><td><strong>{localizedName(product.name, product.name_translations, language)}</strong></td><td>{product.sku ?? '—'}</td><td>{product.unit}</td><td>{money(product.selling_price, language)}</td><td><span className={product.is_active ? 'status-pill paid' : 'status-pill void'}>{product.is_active ? t('Active') : t('Inactive')}</span></td><td><div className="row-actions"><button onClick={() => void openEditor(product)} aria-label={`${t('Edit')} ${product.name}`}><Edit3 size={14} /></button><button onClick={() => void remove(product)} aria-label={`${t('Delete')} ${product.name}`}><Trash2 size={14} /></button></div></td></tr>)}
       </tbody></table></div>
       {editor && <div className="modal-layer"><button className="modal-backdrop" onClick={() => setEditor(false)} /><form className="editor-modal product-editor-modal" onSubmit={save}>
-        <header><div><p className="eyebrow muted">PRODUCT DETAILS</p><h2>{editing ? 'Edit product' : 'Add product'}</h2></div><button type="button" className="icon-button" onClick={() => setEditor(false)}>×</button></header>
+        <header><div><p className="eyebrow muted">{t('PRODUCT DETAILS')}</p><h2>{editing ? t('Edit product') : t('Add product')}</h2></div><button type="button" className="icon-button" onClick={() => setEditor(false)}>×</button></header>
         <div className="editor-grid">
-          <label>Product name<input name="name" defaultValue={editing?.name} maxLength={160} required /></label>
+          <label>{t('Product name')}<input name="name" defaultValue={editing?.name} maxLength={160} required /></label>
+          <label>{t('Hindi name')}<input name="name_hi" defaultValue={editing?.name_translations?.hi ?? ''} maxLength={160} placeholder={t('Name in this language')} /><small>{t('Enter the Hindi name customers should see when Hindi is selected.')}</small></label>
+          <label>{t('Tamil name')}<input name="name_ta" defaultValue={editing?.name_translations?.ta ?? ''} maxLength={160} placeholder={t('Name in this language')} /><small>{t('Enter the Tamil name customers should see when Tamil is selected.')}</small></label>
           <label>Category<div className="category-select-row"><select name="category" value={selectedCategoryId} onChange={(event) => setSelectedCategoryId(event.target.value)}><option value="">Uncategorized</option>{categories.map((category) => <option value={category.id} key={category.id} disabled={!category.is_active}>{category.name}{category.is_active ? '' : ' (archived)'}</option>)}</select><button type="button" className="inline-add-category" onClick={() => { setCategoryError(''); setCategoryManager(true) }} title="Add a category"><Plus size={15} /></button></div></label>
           <label>GST / tax %<input name="tax_rate" type="number" min="0" max="100" step="0.01" defaultValue={editing?.tax_rate ?? 0} /></label>
           <section className="variant-editor">
             <div className="variant-editor-heading"><div><strong>Product variants</strong><span>Add each size or quantity with its own price.</span></div><button type="button" className="button button-secondary" onClick={() => setVariantDrafts((current) => [...current, createVariantDraft()])} disabled={saving}><Plus size={14} /> Add variant</button></div>
             {variantDrafts.map((variant, index) => <div className="variant-editor-row" key={variant.id ?? `new-${index}`}>
-              <label>Variant / unit<input value={variant.name} onChange={(event) => updateVariant(index, { name: event.target.value })} placeholder="e.g. 1 kg or 1/2 kg" maxLength={100} required /></label>
+              <label>{t('Variant / unit')}<input value={variant.name} onChange={(event) => updateVariant(index, { name: event.target.value })} placeholder="e.g. 1 kg or 1/2 kg" maxLength={100} required /></label>
+              <label>{t('Hindi name')}<input value={variant.nameHi} onChange={(event) => updateVariant(index, { nameHi: event.target.value })} maxLength={100} placeholder={t('Name in this language')} /></label>
+              <label>{t('Tamil name')}<input value={variant.nameTa} onChange={(event) => updateVariant(index, { nameTa: event.target.value })} maxLength={100} placeholder={t('Name in this language')} /></label>
               <label>Selling price<input type="number" min="0" step="0.01" value={variant.sellingPrice} onChange={(event) => updateVariant(index, { sellingPrice: event.target.value })} required /></label>
               <label>Purchase price<input type="number" min="0" step="0.01" value={variant.purchasePrice} onChange={(event) => updateVariant(index, { purchasePrice: event.target.value })} /></label>
               <label>SKU / barcode <em className="optional-label">Optional</em><input value={variant.sku} onChange={(event) => updateVariant(index, { sku: event.target.value })} placeholder="Optional" /></label>
@@ -285,7 +312,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
             {error && <div className="form-message form-error" role="alert">{error}</div>}
           </section>
         </div>
-        <footer><button type="button" className="button button-secondary" onClick={() => setEditor(false)} disabled={saving}>Cancel</button><button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add product'} {!saving && <ArrowRight size={15} />}</button></footer>
+        <footer><button type="button" className="button button-secondary" onClick={() => setEditor(false)} disabled={saving}>{t('Cancel')}</button><button className="button button-primary" type="submit" disabled={saving}>{saving ? t('Saving…') : editing ? t('Save changes') : t('Add product')} {!saving && <ArrowRight size={15} />}</button></footer>
       </form></div>}
       {categoryManager && <div className="modal-layer category-modal-layer"><button className="modal-backdrop" onClick={() => { setCategoryManager(false); setEditingCategory(null); setCategoryName('') }} /><section className="editor-modal category-modal"><header><div><p className="eyebrow muted">PRODUCT ORGANIZATION</p><h2>Manage categories</h2></div><button type="button" className="icon-button" onClick={() => { setCategoryManager(false); setEditingCategory(null); setCategoryName('') }}>×</button></header><form className="category-create-form" onSubmit={saveCategory}><label>{editingCategory ? 'Edit category name' : 'New category'}<div><input value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="e.g. Fresh produce" maxLength={100} required /><button className="button button-primary" disabled={categoryBusy}>{editingCategory ? 'Save' : 'Add'} <Plus size={14} /></button></div></label>{categoryError && <div className="form-message form-error">{categoryError}</div>}{editingCategory && <button type="button" className="text-button" onClick={() => { setEditingCategory(null); setCategoryName(''); setCategoryError('') }}>Cancel edit</button>}</form><div className="category-list">{categories.length === 0 ? <div className="category-list-empty">No categories yet. Add one above.</div> : categories.map((category) => <div className="category-row" key={category.id}><span className="category-row-icon"><Tag size={15} /></span><strong>{category.name}</strong><span className={category.is_active ? 'status-pill paid' : 'status-pill void'}>{category.is_active ? 'Active' : 'Archived'}</span><button type="button" className="icon-button" onClick={() => { setEditingCategory(category); setCategoryName(category.name); setCategoryError('') }} aria-label={`Edit ${category.name}`}><Edit3 size={14} /></button><button type="button" className="category-toggle" onClick={() => void toggleCategory(category)}>{category.is_active ? 'Archive' : 'Restore'}</button></div>)}</div><footer><button type="button" className="button button-secondary" onClick={() => setCategoryManager(false)}>Done</button></footer></section></div>}
     </div>
@@ -293,6 +320,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
 }
 
 export function CustomersPage({ businessId }: ModuleProps) {
+  const { language, t } = useLanguage()
   type Customer = { id: string; name: string | null; phone: string; email: string | null; created_at: string }
   const [customers, setCustomers] = useState<Customer[]>([])
   const [search, setSearch] = useState('')
@@ -305,10 +333,11 @@ export function CustomersPage({ businessId }: ModuleProps) {
     })
   }, [businessId])
   const visible = customers.filter((customer) => `${customer.name ?? ''} ${customer.phone} ${customer.email ?? ''}`.toLowerCase().includes(search.toLowerCase()))
-  return <div className="module-page"><div className="module-header"><div><p className="eyebrow muted">RELATIONSHIPS</p><h1>Customers</h1><p>People who make your business run.</p></div></div><div className="module-toolbar"><div className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or phone" /></div></div><div className="data-card"><table><thead><tr><th>Customer</th><th>Phone</th><th>Email</th><th>Added</th></tr></thead><tbody>{loading ? <tr><td colSpan={4}><div className="table-loading">Loading customers…</div></td></tr> : visible.length === 0 ? <tr><td colSpan={4}><div className="table-empty"><Users size={24} /><strong>No customers found</strong><span>Customers are added when you enter details at checkout.</span></div></td></tr> : visible.map((customer) => <tr key={customer.id}><td><strong>{customer.name || 'Walk-in customer'}</strong></td><td>{customer.phone}</td><td>{customer.email || '—'}</td><td>{new Date(customer.created_at).toLocaleDateString('en-IN')}</td></tr>)}</tbody></table></div></div>
+  return <div className="module-page"><div className="module-header"><div><p className="eyebrow muted">{t('RELATIONSHIPS')}</p><h1>{t('Customers')}</h1><p>{t('People who make your business run.')}</p></div></div><div className="module-toolbar"><div className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('Search name or phone')} /></div></div><div className="data-card"><table><thead><tr><th>{t('Customer')}</th><th>{t('Phone')}</th><th>{t('Email')}</th><th>{t('Added')}</th></tr></thead><tbody>{loading ? <tr><td colSpan={4}><div className="table-loading">{t('Loading customers…')}</div></td></tr> : visible.length === 0 ? <tr><td colSpan={4}><div className="table-empty"><Users size={24} /><strong>{t('No customers found')}</strong><span>{t('Customers are added when you enter details at checkout.')}</span></div></td></tr> : visible.map((customer) => <tr key={customer.id}><td><strong>{customer.name || t('Walk-in customer')}</strong></td><td>{customer.phone}</td><td>{customer.email || '—'}</td><td>{new Date(customer.created_at).toLocaleDateString(localeForLanguage(language))}</td></tr>)}</tbody></table></div></div>
 }
 
 export function TransactionsPage({ businessId }: ModuleProps) {
+  const { language, t } = useLanguage()
   type Invoice = {
     id: string; invoice_number: string; customer_name: string | null; customer_phone: string | null;
     grand_total: number; subtotal: number; discount_total: number; tax_total: number;
@@ -366,10 +395,11 @@ export function TransactionsPage({ businessId }: ModuleProps) {
   }
 
   const visible = invoices.filter((invoice) => `${invoice.invoice_number} ${invoice.customer_name ?? ''} ${invoice.customer_phone ?? ''}`.toLowerCase().includes(search.toLowerCase()))
-  return <div className="module-page"><div className="module-header"><div><p className="eyebrow muted">MONEY IN</p><h1>Transactions</h1><p>Search and manage completed bills.</p></div></div><div className="module-toolbar"><div className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search invoice or customer" /></div><button className="module-filter"><Download size={14} /> Export CSV</button></div><div className="data-card"><table><thead><tr><th>Invoice</th><th>Customer</th><th>Date</th><th>Payment</th><th>Total</th><th>Status</th><th /></tr></thead><tbody>{loading ? <tr><td colSpan={7}><div className="table-loading">Loading transactions…</div></td></tr> : visible.length === 0 ? <tr><td colSpan={7}><div className="table-empty"><ShoppingBag size={24} /><strong>No bills found</strong><span>Completed bills will stay here permanently.</span></div></td></tr> : visible.map((invoice) => <tr key={invoice.id}><td><strong>{invoice.invoice_number}</strong></td><td>{invoice.customer_name || 'Walk-in'}<small className="table-subtext">{invoice.customer_phone || '—'}</small></td><td>{new Date(invoice.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</td><td>{invoice.payments?.[0]?.payment_method || '—'}</td><td>{money(invoice.grand_total)}</td><td><span className={`status-pill ${invoice.status}`}>{invoice.status}</span></td><td><div className="row-actions"><button onClick={() => void download(invoice)} aria-label={`Download ${invoice.invoice_number}`}><Download size={14} /></button><button aria-label={`Print ${invoice.invoice_number}`} onClick={() => void download(invoice, true)}><Printer size={14} /></button></div></td></tr>)}</tbody></table></div></div>
+  return <div className="module-page"><div className="module-header"><div><p className="eyebrow muted">{t('MONEY IN')}</p><h1>{t('Transactions')}</h1><p>{t('Search and manage completed bills.')}</p></div></div><div className="module-toolbar"><div className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('Search invoice or customer')} /></div><button className="module-filter"><Download size={14} /> {t('Export CSV')}</button></div><div className="data-card"><table><thead><tr><th>{t('Invoice')}</th><th>{t('Customer')}</th><th>{t('Date')}</th><th>{t('Payment')}</th><th>{t('Total')}</th><th>{t('Status')}</th><th /></tr></thead><tbody>{loading ? <tr><td colSpan={7}><div className="table-loading">{t('Loading transactions…')}</div></td></tr> : visible.length === 0 ? <tr><td colSpan={7}><div className="table-empty"><ShoppingBag size={24} /><strong>{t('No bills found')}</strong><span>{t('Completed bills will stay here permanently.')}</span></div></td></tr> : visible.map((invoice) => <tr key={invoice.id}><td><strong>{invoice.invoice_number}</strong></td><td>{invoice.customer_name || t('Walk-in customer')}<small className="table-subtext">{invoice.customer_phone || '—'}</small></td><td>{new Date(invoice.created_at).toLocaleString(localeForLanguage(language), { dateStyle: 'medium', timeStyle: 'short' })}</td><td>{invoice.payments?.[0]?.payment_method || '—'}</td><td>{money(invoice.grand_total, language)}</td><td><span className={`status-pill ${invoice.status}`}>{t(invoice.status)}</span></td><td><div className="row-actions"><button onClick={() => void download(invoice)} aria-label={`${t('Download')} ${invoice.invoice_number}`}><Download size={14} /></button><button aria-label={`${t('Print')} ${invoice.invoice_number}`} onClick={() => void download(invoice, true)}><Printer size={14} /></button></div></td></tr>)}</tbody></table></div></div>
 }
 
 export function ReportsPage({ businessId }: ModuleProps) {
+  const { language, t } = useLanguage()
   type Invoice = { grand_total: number; subtotal: number; tax_total: number; discount_total: number; created_at: string }
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [loading, setLoading] = useState(true)
@@ -384,16 +414,17 @@ export function ReportsPage({ businessId }: ModuleProps) {
   const discounts = invoices.reduce((sum, invoice) => sum + Number(invoice.discount_total), 0)
   const taxes = invoices.reduce((sum, invoice) => sum + Number(invoice.tax_total), 0)
   const net = invoices.reduce((sum, invoice) => sum + Number(invoice.grand_total), 0)
-  return <div className="module-page"><div className="module-header"><div><p className="eyebrow muted">INSIGHTS</p><h1>Reports</h1><p>Understand sales, tax, discounts and revenue.</p></div><button className="button button-secondary" onClick={() => {
+  return <div className="module-page"><div className="module-header"><div><p className="eyebrow muted">{t('INSIGHTS')}</p><h1>{t('Reports')}</h1><p>{t('Understand sales, tax, discounts and revenue.')}</p></div><button className="button button-secondary" onClick={() => {
     const csv = ['metric,amount',`gross_sales,${gross}`,`discounts,${discounts}`,`tax,${taxes}`,`net_revenue,${net}`].join('\n')
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
     link.download = 'ledgerly-report.csv'
     link.click()
-  }}><Download size={15} /> Export CSV</button></div>{loading ? <div className="table-loading">Loading reports…</div> : <><div className="report-grid"><article><span>Gross sales</span><strong>{money(gross)}</strong></article><article><span>Discounts</span><strong>{money(discounts)}</strong></article><article><span>Tax collected</span><strong>{money(taxes)}</strong></article><article><span>Net revenue</span><strong>{money(net)}</strong></article></div><div className="report-chart-card"><header><div><h2>Sales by invoice</h2><p>Recorded transaction values</p></div><BarChart3 size={18} /></header><div className="simple-bars">{invoices.slice(-12).map((invoice, index) => <div key={index}><span style={{ height: `${Math.max(8, Number(invoice.grand_total) / Math.max(...invoices.map((entry) => Number(entry.grand_total)), 1) * 100)}%` }} /><small>{new Date(invoice.created_at).getDate()}</small></div>)}</div></div></>}</div>
+  }}><Download size={15} /> {t('Export CSV')}</button></div>{loading ? <div className="table-loading">{t('Loading reports…')}</div> : <><div className="report-grid"><article><span>{t('Gross sales')}</span><strong>{money(gross, language)}</strong></article><article><span>{t('Discounts')}</span><strong>{money(discounts, language)}</strong></article><article><span>{t('Tax collected')}</span><strong>{money(taxes, language)}</strong></article><article><span>{t('Net revenue')}</span><strong>{money(net, language)}</strong></article></div><div className="report-chart-card"><header><div><h2>{t('Sales by invoice')}</h2><p>{t('Recorded transaction values')}</p></div><BarChart3 size={18} /></header><div className="simple-bars">{invoices.slice(-12).map((invoice, index) => <div key={index}><span style={{ height: `${Math.max(8, Number(invoice.grand_total) / Math.max(...invoices.map((entry) => Number(entry.grand_total)), 1) * 100)}%` }} /><small>{new Date(invoice.created_at).getDate()}</small></div>)}</div></div></>}</div>
 }
 
 export function SettingsPage({ businessId, businessName }: ModuleProps) {
+  const { t } = useLanguage()
   const [name, setName] = useState(businessName)
   const [address, setAddress] = useState('')
   const [phone, setPhone] = useState('')
@@ -547,9 +578,9 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
     '--invoice-accent': invoiceDesign.accentColor,
   } as CSSProperties
 
-  return <div className="module-page"><div className="module-header"><div><p className="eyebrow muted">BUSINESS</p><h1>Settings</h1><p>Keep your shop and invoice details accurate.</p></div></div><form className="settings-card" onSubmit={save}>
-    <section><h2>Business profile</h2><div className="settings-grid"><label>Business name<input value={name} onChange={(event) => { setName(event.target.value); setShareSettingsSaved(false) }} required /></label><label>Phone number<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label className="full-field">Address<textarea value={address} onChange={(event) => setAddress(event.target.value)} /></label><label>GSTIN<input value={gstin} onChange={(event) => setGstin(event.target.value)} /></label></div></section>
-    <section className="invoice-studio-section"><div><h2>Invoice design studio</h2><p className="settings-help">Customize how future invoices look. Business details come from your profile above.</p></div>
+  return <div className="module-page"><div className="module-header"><div><p className="eyebrow muted">{t('BUSINESS')}</p><h1>{t('Settings')}</h1><p>{t('Keep your shop and invoice details accurate.')}</p></div></div><form className="settings-card" onSubmit={save}>
+    <section><h2>{t('Business profile')}</h2><div className="settings-grid"><label>{t('Business name')}<input value={name} onChange={(event) => { setName(event.target.value); setShareSettingsSaved(false) }} required /></label><label>{t('Phone number')}<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label className="full-field">{t('Address')}<textarea value={address} onChange={(event) => setAddress(event.target.value)} /></label><label>GSTIN<input value={gstin} onChange={(event) => setGstin(event.target.value)} /></label></div></section>
+    <section className="invoice-studio-section"><div><h2>{t('Invoice design studio')}</h2><p className="settings-help">{t('Customize how future invoices look. Business details come from your profile above.')}</p></div>
       <div className="invoice-studio-grid">
         <div className="invoice-studio-controls">
           <label>Primary color<input type="color" value={invoiceDesign.primaryColor} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, primaryColor: event.target.value })} /></label>
@@ -560,7 +591,7 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
           <label className="full-field">Terms and conditions<textarea value={invoiceDesign.terms} maxLength={500} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, terms: event.target.value })} placeholder="Optional invoice footer details" /></label>
           <label className="invoice-check"><input type="checkbox" checked={invoiceDesign.showCustomer} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, showCustomer: event.target.checked })} /> Show customer details</label>
           <label className="invoice-check"><input type="checkbox" checked={invoiceDesign.showGst} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, showGst: event.target.checked })} /> Show GSTIN</label>
-          <button type="button" className="button button-primary invoice-save-button" onClick={() => void saveInvoiceDesign()} disabled={invoiceBusy}>{invoiceBusy ? 'Saving design…' : 'Save invoice design'} <Check size={15} /></button>
+          <button type="button" className="button button-primary invoice-save-button" onClick={() => void saveInvoiceDesign()} disabled={invoiceBusy}>{invoiceBusy ? t('Saving design…') : t('Save invoice design')} <Check size={15} /></button>
           {invoiceMessage && <div className={invoiceMessage.includes('saved') ? 'form-message form-success' : 'form-message form-error'} role="status">{invoiceMessage}</div>}
         </div>
         <article className={`invoice-preview invoice-layout-${invoiceDesign.layout} invoice-studio-preview`} style={invoicePreviewStyle}>
@@ -572,7 +603,7 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
         </article>
       </div>
     </section>
-    <section className="shop-share-settings"><div><h2>Public shop preview</h2><p className="settings-help">Add an image and description that appear when customers share your shop link on messaging and social apps.</p></div>
+    <section className="shop-share-settings"><div><h2>{t('Public shop preview')}</h2><p className="settings-help">{t('Add an image and description that appear when customers share your shop link on messaging and social apps.')}</p></div>
       <div className="settings-grid"><label className="full-field">Shop description<textarea value={shareDescription} onChange={(event) => { setShareDescription(event.target.value); setShareSettingsSaved(false) }} maxLength={300} placeholder="Tell customers what makes your shop special." /><small>{shareDescription.length}/300 characters</small></label>
         <label className="full-field">Preview image URL<input type="url" value={shareImageUrl} onChange={(event) => { setShareImageUrl(event.target.value); setShareSettingsSaved(false) }} placeholder="https://example.com/shop-image.jpg" /><small>Use a public HTTPS image URL so social apps can display it.</small></label>
         <label className="share-enable"><input type="checkbox" checked={shareEnabled} onChange={(event) => { setShareEnabled(event.target.checked); setShareSettingsSaved(false) }} /><span><strong>Enable public shop sharing</strong><small>Anyone with the link can see your shop name, description, and preview image.</small></span></label>
@@ -581,8 +612,8 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
       <div className="shop-share-actions"><button type="button" className="button button-secondary" onClick={() => void copyShopLink()} disabled={!shareEnabled || !shareSettingsSaved || busy}><Copy size={14} /> Copy shop link</button><button type="button" className="button button-primary" onClick={() => void shareShop()} disabled={!shareEnabled || !shareSettingsSaved || busy}><Share2 size={14} /> Share shop</button></div>
       {shareMessage && <div className="form-message form-success" role="status">{shareMessage}</div>}
     </section>
-    <section><h2>Payment methods</h2><div className="settings-grid"><label>UPI ID<input value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="shop@bank" /><small>Used to form a customer payment QR. Display alone does not confirm payment.</small></label></div></section>
+    <section><h2>{t('Payment methods')}</h2><div className="settings-grid"><label>UPI ID<input value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="shop@bank" /><small>{t('Used to form a customer payment QR. Display alone does not confirm payment.')}</small></label></div></section>
     {message && <div className={message.includes('saved') ? 'form-message form-success' : 'form-message form-error'}>{message}</div>}
-    <footer><button className="button button-primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'} <Check size={15} /></button></footer>
+    <footer><button className="button button-primary" disabled={busy}>{busy ? t('Saving…') : t('Save settings')} <Check size={15} /></button></footer>
   </form></div>
 }

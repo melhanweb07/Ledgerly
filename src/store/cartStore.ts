@@ -5,7 +5,9 @@ export type CartItem = {
   productId: string
   variantId: string | null
   name: string
+  nameTranslations?: Record<string, string> | null
   variantName: string | null
+  variantNameTranslations?: Record<string, string> | null
   unit: string
   sku: string | null
   price: number

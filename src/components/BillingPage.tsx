@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase'
 import { useCartStore, type CartItem } from '../store/cartStore'
 import { downloadInvoicePdf, type InvoiceLine } from '../lib/invoicePdf'
 import { DEFAULT_INVOICE_DESIGN, parseInvoiceDesign, type InvoiceDesign } from '../lib/invoiceDesign'
+import { localeForLanguage, localizedName, useLanguage } from '../i18n/LanguageContext'
 
 type Category = { id: string; name: string }
 type VariantRow = {
@@ -19,6 +20,7 @@ type VariantRow = {
   selling_price: number
   purchase_price: number | null
   is_active: boolean
+  name_translations: Record<string, string> | null
 }
 type ProductRow = {
   id: string
@@ -29,6 +31,7 @@ type ProductRow = {
   unit: string
   tax_rate: number
   is_active: boolean
+  name_translations: Record<string, string> | null
   category_id: string | null
   image_url: string | null
   categories: { id: string; name: string } | null
@@ -47,6 +50,7 @@ export default function BillingPage({ businessId, businessName }: Props) {
   const [sort, setSort] = useState('recent')
   const [cartOpen, setCartOpen] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
+  const { language, t } = useLanguage()
   const items = useCartStore((state) => state.items)
   const addItem = useCartStore((state) => state.addItem)
 
@@ -61,7 +65,7 @@ export default function BillingPage({ businessId, businessName }: Props) {
     void Promise.all([
       supabase
         .from('products')
-        .select('id,name,description,sku,selling_price,unit,tax_rate,is_active,category_id,image_url,categories(id,name),product_variants(id,name,unit,sku,barcode,selling_price,purchase_price,is_active)')
+        .select('id,name,name_translations,description,sku,selling_price,unit,tax_rate,is_active,category_id,image_url,categories(id,name),product_variants(id,name,name_translations,unit,sku,barcode,selling_price,purchase_price,is_active)')
         .eq('business_id', businessId)
         .eq('is_active', true)
         .order('created_at', { ascending: false }),
@@ -94,17 +98,18 @@ export default function BillingPage({ businessId, businessName }: Props) {
       const matchesCategory = category === 'all' || product.category_id === category
       const matchesSearch = !term || [
         product.name,
+        localizedName(product.name, product.name_translations, language),
         product.sku,
         product.description,
         product.categories?.name,
-        ...(product.product_variants?.flatMap((variant) => [variant.name, variant.sku, variant.barcode]) ?? []),
+        ...(product.product_variants?.flatMap((variant) => [variant.name, localizedName(variant.name, variant.name_translations, language), variant.sku, variant.barcode]) ?? []),
       ].some((value) => value?.toLowerCase().includes(term))
       return matchesCategory && matchesSearch
     })
     if (sort === 'price-low') result = [...result].sort((a, b) => a.selling_price - b.selling_price)
     if (sort === 'price-high') result = [...result].sort((a, b) => b.selling_price - a.selling_price)
     return result
-  }, [products, search, category, sort])
+  }, [products, search, category, sort, language])
 
   function addProduct(product: ProductRow, variant: VariantRow | null) {
     const item: Omit<CartItem, 'quantity'> = {
@@ -112,7 +117,9 @@ export default function BillingPage({ businessId, businessName }: Props) {
       productId: product.id,
       variantId: variant?.id ?? null,
       name: product.name,
+      nameTranslations: product.name_translations,
       variantName: variant?.name ?? null,
+      variantNameTranslations: variant?.name_translations ?? null,
       unit: variant?.unit ?? product.unit,
       sku: variant?.sku ?? product.sku,
       price: variant ? Number(variant.selling_price) : Number(product.selling_price),
@@ -129,24 +136,24 @@ export default function BillingPage({ businessId, businessName }: Props) {
     <div className="billing-page">
       <header className="billing-header">
         <div className="billing-shop"><span className="billing-logo">{businessName.slice(0, 1).toUpperCase()}</span><div><span>Billing at</span><strong>{businessName}</strong></div></div>
-        <div className="billing-search"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name, SKU or barcode" /><kbd>⌘ K</kbd></div>
-        <button className="billing-cart-button" onClick={() => setCartOpen(true)}><ShoppingBag size={18} /><span>Cart</span>{itemCount > 0 && <b>{itemCount}</b>}</button>
+        <div className="billing-search"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('Search by name, SKU or barcode')} /><kbd>⌘ K</kbd></div>
+        <button className="billing-cart-button" onClick={() => setCartOpen(true)}><ShoppingBag size={18} /><span>{t('Cart')}</span>{itemCount > 0 && <b>{itemCount}</b>}</button>
       </header>
 
       <div className="billing-toolbar">
-        <div className="category-pills" aria-label="Product categories">
-          <button className={category === 'all' ? 'category-pill active' : 'category-pill'} onClick={() => setCategory('all')}>All products</button>
+        <div className="category-pills" aria-label={t('Product categories')}>
+        <button className={category === 'all' ? 'category-pill active' : 'category-pill'} onClick={() => setCategory('all')}>{t('All products')}</button>
           {categories.map((entry) => <button key={entry.id} className={category === entry.id ? 'category-pill active' : 'category-pill'} onClick={() => setCategory(entry.id)}>{entry.name}</button>)}
         </div>
-        <label className="sort-control"><span>Sort</span><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="recent">Recently added</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select><ChevronDown size={13} /></label>
+        <label className="sort-control"><span>{t('Sort')}</span><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="recent">{t('Recently added')}</option><option value="price-low">{t('Price: low to high')}</option><option value="price-high">{t('Price: high to low')}</option></select><ChevronDown size={13} /></label>
       </div>
 
       {error ? (
-        <div className="billing-state billing-error"><PackageSearch size={26} /><h2>Catalog unavailable</h2><p>{error}</p></div>
+        <div className="billing-state billing-error"><PackageSearch size={26} /><h2>{t('Catalog unavailable')}</h2><p>{error}</p></div>
       ) : loading ? (
         <div className="product-grid">{Array.from({ length: 8 }).map((_, index) => <div className="product-skeleton" key={index}><span /><i /><i /><b /></div>)}</div>
       ) : visibleProducts.length === 0 ? (
-        <div className="billing-state"><span className="billing-state-icon"><PackageSearch size={24} /></span><h2>{products.length === 0 ? 'Add your first product' : 'No products found'}</h2><p>{products.length === 0 ? 'Products from your product catalog will appear here for fast billing.' : 'Try another search or category.'}</p></div>
+        <div className="billing-state"><span className="billing-state-icon"><PackageSearch size={24} /></span><h2>{products.length === 0 ? t('Add your first product') : t('No products found')}</h2><p>{products.length === 0 ? t('Products from your product catalog will appear here for fast billing.') : t('Try another search or category.')}</p></div>
       ) : (
         <div className="product-grid">
           {visibleProducts.map((product) => (
@@ -155,7 +162,7 @@ export default function BillingPage({ businessId, businessName }: Props) {
         </div>
       )}
 
-      {itemCount > 0 && <button className="floating-cart" onClick={() => setCartOpen(true)}><span className="floating-cart-count">{itemCount}</span><span><small>View cart</small><strong>{formatCurrency(useCartStore.getState().grandTotal())}</strong></span><ArrowRight size={18} /></button>}
+      {itemCount > 0 && <button className="floating-cart" onClick={() => setCartOpen(true)}><span className="floating-cart-count">{itemCount}</span><span><small>{t('View cart')}</small><strong>{formatCurrency(useCartStore.getState().grandTotal(), language)}</strong></span><ArrowRight size={18} /></button>}
 
       {cartOpen && <CartReview onClose={() => setCartOpen(false)} onCheckout={() => { setCartOpen(false); setCheckoutOpen(true) }} />}
       {checkoutOpen && <CheckoutPage businessId={businessId} businessName={businessName} onClose={() => setCheckoutOpen(false)} />}
@@ -164,6 +171,7 @@ export default function BillingPage({ businessId, businessName }: Props) {
 }
 
 function ProductCard({ product, onAdd }: { product: ProductRow; onAdd: (product: ProductRow, variant: VariantRow | null) => void }) {
+  const { language, t } = useLanguage()
   const variants = product.product_variants?.filter((variant) => variant.is_active) ?? []
   const [selectedVariantId, setSelectedVariantId] = useState(variants[0]?.id ?? '')
   const selectedVariant = variants.find((variant) => variant.id === selectedVariantId) ?? null
@@ -175,18 +183,19 @@ function ProductCard({ product, onAdd }: { product: ProductRow; onAdd: (product:
         {product.image_url ? <img src={product.image_url} alt="" /> : <div className="product-image-placeholder"><ShoppingBag size={27} /></div>}
       </div>
       <div className="product-card-body">
-        <span className="product-category">{product.categories?.name ?? 'Uncategorized'}</span>
-        <h3>{product.name}</h3>
+        <span className="product-category">{product.categories?.name ?? t('Uncategorized')}</span>
+        <h3>{localizedName(product.name, product.name_translations, language)}</h3>
         {variants.length > 1 ? (
-          <label className="variant-select"><select value={selectedVariantId} onChange={(event) => setSelectedVariantId(event.target.value)}>{variants.map((variant) => <option value={variant.id} key={variant.id}>{variant.name} — {formatCurrency(Number(variant.selling_price))}</option>)}</select><ChevronDown size={13} /></label>
-        ) : <p className="product-unit">{selectedVariant?.unit ?? product.unit}</p>}
-        <div className="product-card-footer"><strong>{formatCurrency(price)}</strong><button onClick={() => onAdd(product, selectedVariant)}><Plus size={16} /> Add</button></div>
+          <label className="variant-select"><select value={selectedVariantId} onChange={(event) => setSelectedVariantId(event.target.value)}>{variants.map((variant) => <option value={variant.id} key={variant.id}>{localizedName(variant.name, variant.name_translations, language)} — {formatCurrency(Number(variant.selling_price), language)}</option>)}</select><ChevronDown size={13} /></label>
+        ) : <p className="product-unit">{selectedVariant ? localizedName(selectedVariant.name, selectedVariant.name_translations, language) : product.unit}</p>}
+        <div className="product-card-footer"><strong>{formatCurrency(price, language)}</strong><button onClick={() => onAdd(product, selectedVariant)}><Plus size={16} /> {t('Add')}</button></div>
       </div>
     </article>
   )
 }
 
 function CartReview({ onClose, onCheckout }: { onClose: () => void; onCheckout: () => void }) {
+  const { language, t } = useLanguage()
   const items = useCartStore((state) => state.items)
   const setQuantity = useCartStore((state) => state.setQuantity)
   const removeItem = useCartStore((state) => state.removeItem)
@@ -201,25 +210,26 @@ function CartReview({ onClose, onCheckout }: { onClose: () => void; onCheckout: 
     <div className="drawer-layer" role="dialog" aria-modal="true" aria-label="Cart review">
       <button className="drawer-backdrop" onClick={onClose} aria-label="Close cart" />
       <aside className="cart-drawer">
-        <header className="drawer-header"><div><p className="eyebrow muted">CURRENT BILL</p><h2>Your cart <span>{items.length} items</span></h2></div><button className="icon-button" onClick={onClose} aria-label="Close cart"><X size={18} /></button></header>
+        <header className="drawer-header"><div><p className="eyebrow muted">{t('CURRENT BILL')}</p><h2>{t('Your cart')} <span>{items.length} {t('items')}</span></h2></div><button className="icon-button" onClick={onClose} aria-label={t('Close cart')}><X size={18} /></button></header>
         {items.length === 0 ? (
-          <div className="cart-empty"><span><ShoppingBag size={24} /></span><h3>Your cart is empty</h3><p>Add a product to start this bill.</p></div>
+          <div className="cart-empty"><span><ShoppingBag size={24} /></span><h3>{t('Your cart is empty')}</h3><p>{t('Add a product to start this bill.')}</p></div>
         ) : (
           <>
-            <div className="cart-items">{items.map((item) => <div className="cart-item" key={item.key}><div className="cart-item-image">{item.imageUrl ? <img src={item.imageUrl} alt="" /> : <ShoppingBag size={17} />}</div><div className="cart-item-details"><strong>{item.name}</strong><span>{item.variantName ?? item.unit}</span><b>{formatCurrency(item.price)}</b></div><div className="quantity-control"><button onClick={() => item.quantity > 1 ? setQuantity(item.key, item.quantity - 1) : removeItem(item.key)} aria-label="Decrease quantity"><Minus size={13} /></button><span>{item.quantity}</span><button onClick={() => setQuantity(item.key, item.quantity + 1)} aria-label="Increase quantity"><Plus size={13} /></button></div><button className="remove-item" onClick={() => removeItem(item.key)} aria-label={`Remove ${item.name}`}><Trash2 size={15} /></button></div>)}</div>
+            <div className="cart-items">{items.map((item) => { const name = localizedName(item.name, item.nameTranslations, language); const variantName = item.variantName ? localizedName(item.variantName, item.variantNameTranslations, language) : null; return <div className="cart-item" key={item.key}><div className="cart-item-image">{item.imageUrl ? <img src={item.imageUrl} alt="" /> : <ShoppingBag size={17} />}</div><div className="cart-item-details"><strong>{name}</strong><span>{variantName ?? item.unit}</span><b>{formatCurrency(item.price, language)}</b></div><div className="quantity-control"><button onClick={() => item.quantity > 1 ? setQuantity(item.key, item.quantity - 1) : removeItem(item.key)} aria-label="Decrease quantity"><Minus size={13} /></button><span>{item.quantity}</span><button onClick={() => setQuantity(item.key, item.quantity + 1)} aria-label="Increase quantity"><Plus size={13} /></button></div><button className="remove-item" onClick={() => removeItem(item.key)} aria-label={`${t('Remove')} ${name}`}><Trash2 size={15} /></button></div> })}</div>
             <div className="cart-summary">
-              <label className="overall-discount"><span>Overall discount</span><div><input type="number" min="0" max="100" step="0.5" value={discountPercent} onChange={(event) => setDiscountPercent(Number(event.target.value))} /><b>%</b></div></label>
-              <dl><div><dt>Subtotal</dt><dd>{formatCurrency(subtotal)}</dd></div>{discount > 0 && <div className="discount-line"><dt>Discount</dt><dd>− {formatCurrency(discount)}</dd></div>}<div><dt>Tax</dt><dd>{formatCurrency(tax)}</dd></div><div className="total-line"><dt>Total payable</dt><dd>{formatCurrency(total)}</dd></div></dl>
+              <label className="overall-discount"><span>{t('Overall discount')}</span><div><input type="number" min="0" max="100" step="0.5" value={discountPercent} onChange={(event) => setDiscountPercent(Number(event.target.value))} /><b>%</b></div></label>
+              <dl><div><dt>{t('Subtotal')}</dt><dd>{formatCurrency(subtotal, language)}</dd></div>{discount > 0 && <div className="discount-line"><dt>{t('Discount')}</dt><dd>− {formatCurrency(discount, language)}</dd></div>}<div><dt>{t('Tax')}</dt><dd>{formatCurrency(tax, language)}</dd></div><div className="total-line"><dt>{t('Total payable')}</dt><dd>{formatCurrency(total, language)}</dd></div></dl>
             </div>
           </>
         )}
-        <footer className="drawer-footer"><button className="button button-secondary" onClick={onClose}><ArrowLeft size={16} /> Continue shopping</button><button className="button button-primary" disabled={items.length === 0} onClick={onCheckout}>Proceed to checkout <ArrowRight size={16} /></button></footer>
+        <footer className="drawer-footer"><button className="button button-secondary" onClick={onClose}><ArrowLeft size={16} /> {t('Continue shopping')}</button><button className="button button-primary" disabled={items.length === 0} onClick={onCheckout}>{t('Proceed to checkout')} <ArrowRight size={16} /></button></footer>
       </aside>
     </div>
   )
 }
 
 function CheckoutPage({ businessId, businessName, onClose }: { businessId: string; businessName: string; onClose: () => void }) {
+  const { language, t } = useLanguage()
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'upi' | 'card' | 'bank'>('cash')
@@ -299,8 +309,8 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
       const lineDiscount = Math.round((lineSubtotal * discountPercent / 100 + Number.EPSILON) * 100) / 100
       const lineTax = Math.round(((lineSubtotal - lineDiscount) * item.taxRate / 100 + Number.EPSILON) * 100) / 100
       return {
-        product_name: item.name,
-        variant_name: item.variantName,
+        product_name: localizedName(item.name, item.nameTranslations, language),
+        variant_name: item.variantName ? localizedName(item.variantName, item.variantNameTranslations, language) : null,
         sku: item.sku,
         quantity: item.quantity,
         unit_price: item.price,
@@ -397,7 +407,7 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
       <div className="drawer-layer invoice-layer" role="dialog" aria-modal="true" aria-label="Invoice preview">
         <button className="drawer-backdrop" onClick={onClose} aria-label="Close invoice" />
         <aside className="checkout-drawer invoice-drawer">
-          <header className="drawer-header"><div><p className="eyebrow muted">BILL CREATED</p><h2>Invoice preview</h2></div><button className="icon-button" onClick={onClose} aria-label="Close invoice"><X size={18} /></button></header>
+          <header className="drawer-header"><div><p className="eyebrow muted">BILL CREATED</p><h2>{t('Invoice preview')}</h2></div><button className="icon-button" onClick={onClose} aria-label={t('Close invoice')}><X size={18} /></button></header>
           <div className="invoice-preview-wrap">
             <article className={`invoice-preview invoice-layout-${design.layout}`} style={invoiceStyle}>
               <header className="invoice-preview-head"><div className="invoice-shop-mark">{completed.business.logo_url ? <img src={completed.business.logo_url} alt="" /> : completed.business.name.slice(0, 1).toUpperCase()}</div><div className="invoice-shop-details"><strong>{completed.business.name}</strong>{completed.business.address && <span>{completed.business.address}</span>}{completed.business.phone && <span>{completed.business.phone}</span>}{design.showGst && completed.business.gstin && <span>GSTIN: {completed.business.gstin}</span>}</div><div className="invoice-number"><span>{design.title}</span><strong>{completed.invoiceNumber}</strong><small>{new Date(completed.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</small></div></header>
@@ -408,7 +418,7 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
               <footer className="invoice-preview-footer">{design.thankYou}{design.terms && <small>{design.terms}</small>}</footer>
             </article>
           </div>
-          <footer className="checkout-footer invoice-actions"><button className="button button-secondary" onClick={() => window.print()}><Printer size={15} /> Print</button><button className="button button-primary" onClick={downloadInvoice}>Download PDF <ArrowRight size={15} /></button></footer>
+          <footer className="checkout-footer invoice-actions"><button className="button button-secondary" onClick={() => window.print()}><Printer size={15} /> {t('Print')}</button><button className="button button-primary" onClick={downloadInvoice}>{t('Download PDF')} <ArrowRight size={15} /></button></footer>
         </aside>
       </div>
     )
@@ -418,16 +428,16 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
     <div className="drawer-layer" role="dialog" aria-modal="true" aria-label="Checkout">
       <button className="drawer-backdrop" onClick={onClose} aria-label="Close checkout" />
       <aside className="checkout-drawer">
-        <header className="drawer-header"><div><p className="eyebrow muted">CHECKOUT</p><h2>Complete the payment</h2></div><button className="icon-button" onClick={onClose} aria-label="Close checkout"><X size={18} /></button></header>
+        <header className="drawer-header"><div><p className="eyebrow muted">{t('CHECKOUT')}</p><h2>{t('Complete the payment')}</h2></div><button className="icon-button" onClick={onClose} aria-label={t('Close checkout')}><X size={18} /></button></header>
         <form id="checkout-submit" className="checkout-form" onSubmit={submit}>
           {error && <div className="form-message form-error checkout-error">{error}</div>}
-          <section className="checkout-section"><h3>Customer details</h3><div className="walk-in-row"><button type="button" className="walk-in-button active"><Check size={13} /> Walk-in customer</button><span>Customer details are optional</span></div><div className="checkout-fields"><label>Mobile number<input inputMode="tel" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="+91 98765 43210" /></label><label>Customer name<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="Optional" /></label></div></section>
-          <section className="checkout-section"><h3>Payment method</h3><div className="payment-options"><PaymentOption active={paymentMethod === 'cash'} icon={<Banknote size={19} />} title="Cash" subtitle="Pay at counter" onClick={() => setPaymentMethod('cash')} /><PaymentOption active={paymentMethod === 'upi'} icon={<Smartphone size={19} />} title="UPI" subtitle="QR or app" onClick={() => setPaymentMethod('upi')} /><PaymentOption active={paymentMethod === 'card'} icon={<WalletCards size={19} />} title="Card" subtitle="Debit or credit" onClick={() => setPaymentMethod('card')} /><PaymentOption active={paymentMethod === 'bank'} icon={<Banknote size={19} />} title="Bank" subtitle="Transfer" onClick={() => setPaymentMethod('bank')} /></div></section>
-          {paymentMethod === 'cash' && <section className="cash-section"><div><span>Amount payable</span><strong>{formatCurrency(total)}</strong></div><label>Cash received<input type="number" min={total} step="0.01" value={cashReceived} onChange={(event) => setCashReceived(event.target.value)} placeholder={total.toFixed(2)} /></label><div className={balance >= 0 ? 'change-box positive' : 'change-box'}><span>Balance to return</span><strong>{formatCurrency(Math.max(0, balance))}</strong></div></section>}
-          {paymentMethod === 'upi' && <div className="upi-confirmation">{upiId ? <QRCodeSVG value={`upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('Ledgerly Shop')}&am=${total.toFixed(2)}&cu=INR`} size={96} /> : <span className="upi-empty"><Smartphone size={22} /></span>}<div><strong>UPI verification required</strong><p>{upiId ? `Pay to ${upiId}` : 'Add a configured UPI ID in Settings before requesting customer payment.'}</p><label>Payment reference<input value={paymentReference} onChange={(event) => setPaymentReference(event.target.value)} placeholder="UPI transaction / UTR" /></label></div></div>}
-          {paymentMethod !== 'cash' && paymentMethod !== 'upi' && <div className="payment-notice"><WalletCards size={18} /><span><strong>Manual confirmation</strong> Record this payment only after the provider or bank confirms it.</span></div>}
+          <section className="checkout-section"><h3>{t('Customer details')}</h3><div className="walk-in-row"><button type="button" className="walk-in-button active"><Check size={13} /> {t('Walk-in customer')}</button><span>{t('Customer details are optional')}</span></div><div className="checkout-fields"><label>{t('Mobile number')}<input inputMode="tel" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="+91 98765 43210" /></label><label>{t('Customer name')}<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder={t('Optional')} /></label></div></section>
+          <section className="checkout-section"><h3>{t('Payment method')}</h3><div className="payment-options"><PaymentOption active={paymentMethod === 'cash'} icon={<Banknote size={19} />} title={t('Cash')} subtitle={t('Pay at counter')} onClick={() => setPaymentMethod('cash')} /><PaymentOption active={paymentMethod === 'upi'} icon={<Smartphone size={19} />} title={t('UPI')} subtitle={t('QR or app')} onClick={() => setPaymentMethod('upi')} /><PaymentOption active={paymentMethod === 'card'} icon={<WalletCards size={19} />} title={t('Card')} subtitle={t('Debit or credit')} onClick={() => setPaymentMethod('card')} /><PaymentOption active={paymentMethod === 'bank'} icon={<Banknote size={19} />} title={t('Bank')} subtitle={t('Transfer')} onClick={() => setPaymentMethod('bank')} /></div></section>
+          {paymentMethod === 'cash' && <section className="cash-section"><div><span>{t('Amount payable')}</span><strong>{formatCurrency(total)}</strong></div><label>{t('Cash received')}<input type="number" min={total} step="0.01" value={cashReceived} onChange={(event) => setCashReceived(event.target.value)} placeholder={total.toFixed(2)} /></label><div className={balance >= 0 ? 'change-box positive' : 'change-box'}><span>{t('Balance to return')}</span><strong>{formatCurrency(Math.max(0, balance))}</strong></div></section>}
+          {paymentMethod === 'upi' && <div className="upi-confirmation">{upiId ? <QRCodeSVG value={`upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('Ledgerly Shop')}&am=${total.toFixed(2)}&cu=INR`} size={96} /> : <span className="upi-empty"><Smartphone size={22} /></span>}<div><strong>{t('UPI verification required')}</strong><p>{upiId ? `Pay to ${upiId}` : t('Add a configured UPI ID in Settings before requesting customer payment.')}</p><label>{t('Payment reference')}<input value={paymentReference} onChange={(event) => setPaymentReference(event.target.value)} placeholder="UPI transaction / UTR" /></label></div></div>}
+          {paymentMethod !== 'cash' && paymentMethod !== 'upi' && <div className="payment-notice"><WalletCards size={18} /><span><strong>{t('Manual confirmation')}</strong> {t('Record this payment only after the provider or bank confirms it.')}</span></div>}
         </form>
-        <footer className="checkout-footer"><button type="button" className="button button-secondary" onClick={onClose}><ArrowLeft size={16} /> Back to cart</button><button type="submit" form="checkout-submit" className="button button-primary" disabled={busy || (paymentMethod === 'cash' && (cash < total))}>{busy ? 'Processing…' : 'Confirm payment'} <Check size={16} /></button></footer>
+        <footer className="checkout-footer"><button type="button" className="button button-secondary" onClick={onClose}><ArrowLeft size={16} /> {t('Back to cart')}</button><button type="submit" form="checkout-submit" className="button button-primary" disabled={busy || (paymentMethod === 'cash' && (cash < total))}>{busy ? t('Processing…') : t('Confirm payment')} <Check size={16} /></button></footer>
       </aside>
     </div>
   )
@@ -437,6 +447,6 @@ function PaymentOption({ active, icon, title, subtitle, onClick }: { active: boo
   return <button type="button" className={active ? 'payment-option active' : 'payment-option'} onClick={onClick}><span className="payment-icon">{icon}</span><span><strong>{title}</strong><small>{subtitle}</small></span>{active && <Check size={14} />}</button>
 }
 
-function formatCurrency(value: number) {
-  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value)
+function formatCurrency(value: number, language: 'en' | 'hi' | 'ta' = 'en') {
+  return new Intl.NumberFormat(localeForLanguage(language), { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value)
 }
