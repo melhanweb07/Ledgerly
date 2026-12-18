@@ -433,7 +433,7 @@ export function OrdersPage({ businessId }: ModuleProps) {
     if (!supabase) return
     setBusyOrderId(order.id)
     setError('')
-    const { data, error: resultError } = await supabase.rpc('create_invoice_for_public_shop_order', {
+    const { error: resultError } = await supabase.rpc('create_invoice_for_public_shop_order', {
       target_order_id: order.id,
     })
     if (resultError) {
@@ -441,8 +441,6 @@ export function OrdersPage({ businessId }: ModuleProps) {
       setBusyOrderId(null)
       return
     }
-    const invoiceId = (data as { invoice_id: string }).invoice_id
-    await downloadInvoice(invoiceId)
     await load()
     setBusyOrderId(null)
   }
@@ -452,7 +450,7 @@ export function OrdersPage({ businessId }: ModuleProps) {
     if (!supabase || !paymentOrder || !paymentMethod) return
     setBusyOrderId(paymentOrder.id)
     setError('')
-    const { data, error: resultError } = await supabase.rpc('confirm_public_shop_order_payment', {
+    const { error: resultError } = await supabase.rpc('confirm_public_shop_order_payment', {
       target_order_id: paymentOrder.id,
       payment_method: paymentMethod,
       payment_reference: paymentReference.trim() || null,
@@ -462,12 +460,10 @@ export function OrdersPage({ businessId }: ModuleProps) {
       setBusyOrderId(null)
       return
     }
-    const result = data as { invoice_id: string }
     setPaymentOrder(null)
     setPaymentMethod('')
     setPaymentReference('')
     await load()
-    await downloadInvoice(result.invoice_id)
     setBusyOrderId(null)
   }
 
@@ -485,7 +481,7 @@ export function OrdersPage({ businessId }: ModuleProps) {
           <div className="customer-order-total"><span>{t('Total payable')}</span><strong>{money(Number(order.grand_total), language)}</strong></div>
           <footer className="customer-order-actions">
             {order.status === 'pending' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Decline order')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'accepted')}><Check size={14} /> {t('Accept order')}</button></>}
-            {order.status === 'accepted' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Cancel order')}</button><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void createInvoice(order)}><Download size={14} /> {busyOrderId === order.id ? t('Preparing…') : t('Create and download invoice')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button></>}
+            {order.status === 'accepted' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Cancel order')}</button><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void createInvoice(order)}><Check size={14} /> {busyOrderId === order.id ? t('Preparing…') : t('Create invoice')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button></>}
             {order.status === 'invoiced' && order.invoice_id && <><button className="button button-secondary" onClick={() => void downloadInvoice(order.invoice_id!)}><Download size={14} /> {t('Download invoice')}</button>{!order.invoicePaid && <button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button>}</>}
           </footer>
         </article>

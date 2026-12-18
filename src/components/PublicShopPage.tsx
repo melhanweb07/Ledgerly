@@ -158,6 +158,7 @@ export default function PublicShopPage() {
           <p>{t('Show this order number to the shop owner. They will prepare your order and provide your invoice.')}</p>
           <strong className="public-order-number">{confirmation.orderNumber}</strong>
           <span>{t('Order total')}: {money(confirmation.total, language)}</span>
+          <button type="button" className="button button-primary public-back-to-shop" onClick={() => setConfirmation(null)}><ArrowLeft size={15} /> {t('Back to shop')}</button>
         </section>
       ) : (
         <>
