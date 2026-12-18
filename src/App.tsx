@@ -11,6 +11,7 @@ import { supabase, supabaseConfigured } from './lib/supabase'
 import { localeForLanguage, useLanguage, type AppLanguage } from './i18n/LanguageContext'
 import BillingPage from './components/BillingPage'
 import PublicShopPage from './components/PublicShopPage'
+import { PwaInstallButton } from './components/PwaControls'
 import SuperAdminPage from './components/SuperAdminPage'
 import { CustomersPage, OrdersPage, ProductsPage, ReportsPage, SettingsPage, TransactionsPage } from './components/WorkspaceModules'
 
@@ -372,7 +373,7 @@ function Dashboard({ businessId, businessName, displayName }: { businessId: stri
         <MetricCard label={t('Products')} value={String(metrics.products)} icon={<Boxes size={17} />} detail={metrics.products ? t('Active catalog items') : t('Add products to get started')} />
       </section>
       <section className="activity-card"><div className="activity-header"><div><h2>{t('Recent activity')}</h2><p>{t('Your latest business transactions will appear here.')}</p></div><button className="text-button" onClick={() => navigate('/app/transactions')}>{t('View all')} <ArrowRight size={14} /></button></div>{recent.length === 0 ? <div className="empty-activity"><span className="empty-icon"><FileText size={22} /></span><strong>{t('It’s a fresh start.')}</strong><span>{t('When you create your first bill, you’ll find it here.')}</span><button onClick={() => navigate('/app/billing')}>{t('Create your first bill')} <ArrowRight size={14} /></button></div> : <div className="recent-list">{recent.map((invoice) => <button key={invoice.id} onClick={() => navigate('/app/transactions')}><span className="recent-icon"><FileText size={15} /></span><span><strong>{invoice.invoice_number}</strong><small>{invoice.customer_name || t('Walk-in customer')} · {new Date(invoice.created_at).toLocaleTimeString(localeForLanguage(language), { hour: '2-digit', minute: '2-digit' })}</small></span><b>{new Intl.NumberFormat(localeForLanguage(language), { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(invoice.grand_total)}</b></button>)}</div>}</section>
-      <footer className="dashboard-footer"><span className="footer-credit"><img src="/minah%20tech%20web%20logo.png" alt="MINAH TECH" /><span>Developed by <strong>MINAH TECH</strong></span></span><span>{t('Made for the way you work.')}</span><span><ShieldCheck size={14} /> {t('Your data is securely separated by business')}</span></footer>
+      <footer className="dashboard-footer"><div className="footer-credit"><span className="footer-credit-brand"><img src="/minah%20tech%20web%20logo.png" alt="MINAH TECH" /><span>Developed by <strong>MINAH TECH</strong></span></span><PwaInstallButton /></div><span>{t('Made for the way you work.')}</span><span><ShieldCheck size={14} /> {t('Your data is securely separated by business')}</span></footer>
     </div>
   )
 }
