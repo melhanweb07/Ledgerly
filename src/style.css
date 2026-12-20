@@ -214,6 +214,10 @@ a { color: inherit; text-decoration: none; }
 .footer-install-button:hover { border-color: #cbdccc; background: #eef5ef; }
 .dashboard-footer > span:last-child { display: flex; align-items: center; gap: 5px; }
 .dashboard-footer svg { color: #78a080; }
+.workspace-legal-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding: 18px 36px 16px; border-top: 1px solid #edf0ec; color: #879087; font-size: 10px; }
+.workspace-legal-footer nav { display: flex; gap: 16px; }
+.workspace-legal-footer a { color: #657268; }
+.workspace-legal-footer a:hover { color: #26764f; text-decoration: underline; text-underline-offset: 2px; }
 .coming-page { display: flex; flex-direction: column; align-items: flex-start; max-width: 470px; margin: 14vh auto; padding: 30px; }
 .coming-mark { display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 22px; border-radius: 13px; color: #3b8054; background: #eaf3eb; }
 .coming-page .eyebrow { margin: 0 0 9px; }
@@ -267,6 +271,8 @@ a { color: inherit; text-decoration: none; }
   .metric-value { font-size: 18px; }
   .activity-card { padding: 14px 12px 0; }
   .dashboard-footer { gap: 10px; font-size: 8px; }
+  .workspace-legal-footer { padding: 14px 12px; font-size: 9px; }
+  .workspace-legal-footer nav { gap: 10px; }
   .coming-page { margin: 9vh auto; padding: 22px; }
 }
 @media (prefers-reduced-motion: reduce) {

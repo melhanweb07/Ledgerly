@@ -349,6 +349,10 @@ function Workspace({ member }: { member: Member | null }) {
                     : location.pathname === '/app/settings'
                       ? <SettingsPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} />
                       : <ComingSoonPage title={pageTitle(location.pathname)} />}
+        <footer className="workspace-legal-footer">
+          <span>© 2026 Ledgerly</span>
+          <nav aria-label="Legal links"><Link to="/terms">Terms and Conditions</Link><Link to="/privacy-policy">Privacy Policy</Link></nav>
+        </footer>
       </main>
     </div>
   )
