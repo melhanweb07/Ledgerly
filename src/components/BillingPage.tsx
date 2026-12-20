@@ -165,7 +165,7 @@ export default function BillingPage({ businessId, businessName }: Props) {
         <div className="billing-search"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('Search by name, SKU or barcode')} /><kbd>⌘ K</kbd></div>
         <button className="billing-cart-button" onClick={() => setCartOpen(true)}><ShoppingBag size={18} /><span>{t('Cart')}</span>{itemCount > 0 && <b>{itemCount}</b>}</button>
       </header>
-      {subscriptionChecked && !subscriptionActive && <div className="billing-subscription-notice"><span><strong>{t('Subscription required to create invoices')}</strong><small>{subscriptionError || t('You can add products for free. Pay ₹249 for 30 days to start billing.')}</small></span><button className="button button-primary" onClick={() => navigate('/app/subscription')}>{t('View plan')}</button></div>}
+      {subscriptionChecked && !subscriptionActive && <div className="billing-subscription-notice"><span><strong>{t('Subscription required to create invoices')}</strong><small>{subscriptionError || t('You can add products for free. Pay ₹199 for 30 days to start billing.')}</small></span><button className="button button-primary" onClick={() => navigate('/app/subscription')}>{t('View plan')}</button></div>}
 
       <div className="billing-toolbar">
         <div className="category-pills" aria-label={t('Product categories')}>

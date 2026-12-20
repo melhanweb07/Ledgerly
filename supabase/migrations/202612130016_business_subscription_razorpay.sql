@@ -9,7 +9,7 @@ create table if not exists public.business_subscription_payments (
   requested_by uuid not null references auth.users(id),
   provider_order_id text not null unique,
   provider_payment_id text unique,
-  amount_paise integer not null check (amount_paise = 24900),
+  amount_paise integer not null check (amount_paise >= 100),
   status text not null default 'pending' check (status in ('pending', 'paid')),
   created_at timestamptz not null default now(),
   paid_at timestamptz,
@@ -43,7 +43,7 @@ begin
   where b.id = new.business_id;
 
   if subscription_expiry is null or subscription_expiry <= now() then
-    raise exception 'An active Ledgerly subscription is required to create invoices. Renew for ₹249 to continue.'
+    raise exception 'An active Ledgerly subscription is required to create invoices. Renew for ₹199 to continue.'
       using errcode = 'P0001';
   end if;
   return new;

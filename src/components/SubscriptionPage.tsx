@@ -173,12 +173,12 @@ export default function SubscriptionPage({ businessId, businessName, role }: Pro
       <div className="subscription-card-heading"><span className="subscription-icon"><CreditCard size={21} /></span><span className={`status-pill ${active ? 'paid' : 'pending'}`}>{loading ? t('Checking status…') : active ? t('Active') : t('Payment required')}</span></div>
       <p className="subscription-business-name">{businessName}</p>
       <p className="eyebrow muted">{t('30-DAY BILLING ACCESS')}</p>
-      <div className="subscription-price"><strong>₹249</strong><span>{t('for 30 days')}</span></div>
+      <div className="subscription-price"><strong>₹199</strong><span>{t('for 30 days')}</span></div>
       <p className="subscription-description">{t('Add and manage products for free. An active subscription is required to create invoices and process sales.')}</p>
       <p className="subscription-description">{t('Renewals are manual. No automatic charge is made.')}</p>
       {expiresAt && <p className="subscription-expiry">{active ? t('Your plan expires on') : t('Your plan expired on')} <strong>{new Intl.DateTimeFormat(dateLocale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(expiresAt))}</strong></p>}
       {role === 'owner'
-        ? <button className="button button-primary subscription-pay-button" onClick={() => void startPayment()} disabled={loading || busy}>{busy ? t('Opening secure checkout…') : active ? t('Renew for ₹249') : t('Pay ₹249 and start billing')} {!busy && <CreditCard size={15} />}</button>
+        ? <button className="button button-primary subscription-pay-button" onClick={() => void startPayment()} disabled={loading || busy}>{busy ? t('Opening secure checkout…') : active ? t('Renew for ₹199') : t('Pay ₹199 and start billing')} {!busy && <CreditCard size={15} />}</button>
         : <p className="subscription-owner-note">{t('Ask the shop owner to activate or renew the subscription.')}</p>}
       <div className="subscription-note"><ShieldCheck size={16} /><span>{t('Payments are securely processed by Razorpay. Access starts only after payment verification.')}</span></div>
       {message && <div className="form-message form-success" role="status">{message}</div>}
