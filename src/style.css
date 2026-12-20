@@ -636,6 +636,26 @@ a { color: inherit; text-decoration: none; }
 .pwa-help-close { position: absolute; top: 12px; right: 12px; }
 
 .billing-page { min-height: calc(100vh - 62px); padding-bottom: 84px; background: #f8f9f7; }
+.billing-subscription-notice { display: flex; align-items: center; justify-content: space-between; gap: 14px; max-width: 1160px; margin: 14px auto 0; padding: 12px 15px; border: 1px solid #eadfc8; border-radius: 10px; background: #fffaf0; }
+.billing-subscription-notice > span { display: grid; gap: 4px; }
+.billing-subscription-notice strong { color: #6b542d; font-size: 10px; }
+.billing-subscription-notice small { color: #8d7a59; font-size: 9px; }
+.billing-subscription-notice .button { min-height: 34px; padding: 0 11px; font-size: 9px; }
+.subscription-page { max-width: 980px; }
+.subscription-card { display: grid; gap: 14px; max-width: 560px; padding: 22px; border: 1px solid #e5eae4; border-radius: 14px; background: #fff; box-shadow: 0 8px 26px #2636280a; }
+.subscription-card-heading { display: flex; align-items: center; justify-content: space-between; }
+.subscription-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; color: #28774f; background: #edf5ee; }
+.subscription-business-name { margin: 0 0 -12px; color: #47564a; font-size: 12px; font-weight: 750; }
+.subscription-card > .eyebrow { margin: 5px 0 -10px; color: #849186; font-size: 8px; font-weight: 800; letter-spacing: 1px; }
+.subscription-price { display: flex; align-items: baseline; gap: 8px; color: #879188; font-size: 10px; }
+.subscription-price strong { color: #35473a; font: 800 34px Manrope,sans-serif; }
+.subscription-description,.subscription-expiry,.subscription-owner-note { margin: 0; color: #788279; font-size: 10px; line-height: 1.6; }
+.subscription-expiry strong { color: #4a574c; }
+.subscription-pay-button { justify-content: center; min-height: 42px; }
+.subscription-owner-note { padding: 11px; border-radius: 8px; background: #f6f8f5; }
+.subscription-note { display: flex; align-items: flex-start; gap: 8px; padding-top: 12px; border-top: 1px solid #edf0ec; color: #879087; font-size: 9px; line-height: 1.6; }
+.subscription-note svg { flex: 0 0 auto; color: #67856e; }
+.subscription-refresh { min-height: 34px; margin-top: 12px; font-size: 9px; }
 .billing-header { display: grid; grid-template-columns: 230px minmax(260px, 560px) auto; align-items: center; justify-content: space-between; gap: 18px; height: 76px; padding: 12px 34px; border-bottom: 1px solid #e9ece8; background: #fff; }
 .billing-shop { display: flex; align-items: center; gap: 10px; }
 .billing-logo { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; color: #fff; background: #247b55; font: 700 14px Manrope,sans-serif; }
@@ -769,6 +789,8 @@ a { color: inherit; text-decoration: none; }
 }
 @media (max-width: 760px) {
   .billing-page { min-height: calc(100vh - 56px); }
+  .billing-subscription-notice { align-items: flex-start; margin: 10px 12px 0; }
+  .subscription-card { padding: 17px; }
   .pwa-notice { min-height: 54px; }
   .billing-header { grid-template-columns: 1fr auto; height: auto; min-height: 70px; gap: 8px; padding: 10px 12px; }
   .billing-shop strong { max-width: 130px; }

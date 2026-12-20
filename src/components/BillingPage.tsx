@@ -4,6 +4,7 @@ import {
   Plus, Printer, Search, ShoppingBag, Smartphone, Trash2, WalletCards, X,
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useCartStore, type CartItem } from '../store/cartStore'
 import { downloadInvoicePdf, type InvoiceLine } from '../lib/invoicePdf'
@@ -40,6 +41,7 @@ type ProductRow = {
 type Props = { businessId: string; businessName: string }
 
 export default function BillingPage({ businessId, businessName }: Props) {
+  const navigate = useNavigate()
   const [products, setProducts] = useState<ProductRow[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [loading, setLoading] = useState(true)
@@ -50,6 +52,9 @@ export default function BillingPage({ businessId, businessName }: Props) {
   const [cartOpen, setCartOpen] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const { language, t } = useLanguage()
+  const [subscriptionActive, setSubscriptionActive] = useState(false)
+  const [subscriptionChecked, setSubscriptionChecked] = useState(false)
+  const [subscriptionError, setSubscriptionError] = useState('')
   const items = useCartStore((state) => state.items)
   const addItem = useCartStore((state) => state.addItem)
 
@@ -88,6 +93,31 @@ export default function BillingPage({ businessId, businessName }: Props) {
       setLoading(false)
     })
 
+    return () => { active = false }
+  }, [businessId])
+
+  useEffect(() => {
+    let active = true
+    setSubscriptionChecked(false)
+    setSubscriptionActive(false)
+    setSubscriptionError('')
+    if (!supabase) {
+      setSubscriptionChecked(true)
+      return
+    }
+    void supabase.from('businesses')
+      .select('subscription_expires_at')
+      .eq('id', businessId)
+      .maybeSingle()
+      .then(({ data, error: resultError }) => {
+        if (!active) return
+        if (resultError) setSubscriptionError(resultError.message)
+        else {
+          setSubscriptionError('')
+          setSubscriptionActive(Boolean(data?.subscription_expires_at && new Date(data.subscription_expires_at).getTime() > Date.now()))
+        }
+        setSubscriptionChecked(true)
+      })
     return () => { active = false }
   }, [businessId])
 
@@ -135,6 +165,7 @@ export default function BillingPage({ businessId, businessName }: Props) {
         <div className="billing-search"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('Search by name, SKU or barcode')} /><kbd>⌘ K</kbd></div>
         <button className="billing-cart-button" onClick={() => setCartOpen(true)}><ShoppingBag size={18} /><span>{t('Cart')}</span>{itemCount > 0 && <b>{itemCount}</b>}</button>
       </header>
+      {subscriptionChecked && !subscriptionActive && <div className="billing-subscription-notice"><span><strong>{t('Subscription required to create invoices')}</strong><small>{subscriptionError || t('You can add products for free. Pay ₹249 for 30 days to start billing.')}</small></span><button className="button button-primary" onClick={() => navigate('/app/subscription')}>{t('View plan')}</button></div>}
 
       <div className="billing-toolbar">
         <div className="category-pills" aria-label={t('Product categories')}>
@@ -160,7 +191,16 @@ export default function BillingPage({ businessId, businessName }: Props) {
 
       {itemCount > 0 && <button className="floating-cart" onClick={() => setCartOpen(true)}><span className="floating-cart-count">{itemCount}</span><span><small>{t('View cart')}</small><strong>{formatCurrency(useCartStore.getState().grandTotal(), language)}</strong></span><ArrowRight size={18} /></button>}
 
-      {cartOpen && <CartReview onClose={() => setCartOpen(false)} onCheckout={() => { setCartOpen(false); setCheckoutOpen(true) }} />}
+      {cartOpen && <CartReview
+        onClose={() => setCartOpen(false)}
+        onCheckout={() => {
+          setCartOpen(false)
+          if (subscriptionActive) setCheckoutOpen(true)
+          else navigate('/app/subscription')
+        }}
+        subscriptionActive={subscriptionActive}
+        subscriptionChecked={subscriptionChecked}
+      />}
       {checkoutOpen && <CheckoutPage businessId={businessId} businessName={businessName} onClose={() => setCheckoutOpen(false)} />}
     </div>
   )
@@ -190,7 +230,7 @@ function ProductCard({ product, onAdd }: { product: ProductRow; onAdd: (product:
   )
 }
 
-function CartReview({ onClose, onCheckout }: { onClose: () => void; onCheckout: () => void }) {
+function CartReview({ onClose, onCheckout, subscriptionActive, subscriptionChecked }: { onClose: () => void; onCheckout: () => void; subscriptionActive: boolean; subscriptionChecked: boolean }) {
   const { language, t } = useLanguage()
   const items = useCartStore((state) => state.items)
   const setQuantity = useCartStore((state) => state.setQuantity)
@@ -218,7 +258,7 @@ function CartReview({ onClose, onCheckout }: { onClose: () => void; onCheckout: 
             </div>
           </>
         )}
-        <footer className="drawer-footer"><button className="button button-secondary" onClick={onClose}><ArrowLeft size={16} /> {t('Continue shopping')}</button><button className="button button-primary" disabled={items.length === 0} onClick={onCheckout}>{t('Proceed to checkout')} <ArrowRight size={16} /></button></footer>
+        <footer className="drawer-footer"><button className="button button-secondary" onClick={onClose}><ArrowLeft size={16} /> {t('Continue shopping')}</button><button className="button button-primary" disabled={items.length === 0 || !subscriptionChecked} onClick={onCheckout}>{subscriptionActive ? t('Proceed to checkout') : t('Activate billing')} <ArrowRight size={16} /></button></footer>
       </aside>
     </div>
   )

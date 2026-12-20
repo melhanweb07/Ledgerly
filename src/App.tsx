@@ -12,6 +12,7 @@ import { localeForLanguage, useLanguage, type AppLanguage } from './i18n/Languag
 import BillingPage from './components/BillingPage'
 import PublicShopPage from './components/PublicShopPage'
 import { PwaInstallButton } from './components/PwaControls'
+import SubscriptionPage from './components/SubscriptionPage'
 import SuperAdminPage from './components/SuperAdminPage'
 import { CustomersPage, OrdersPage, ProductsPage, ReportsPage, SettingsPage, TransactionsPage } from './components/WorkspaceModules'
 
@@ -24,7 +25,7 @@ type Member = {
 const navigation = [
   { title: 'Workspace', items: [{ label: 'Overview', path: '/app', icon: LayoutDashboard }, { label: 'Billing', path: '/app/billing', icon: ShoppingBag }] },
   { title: 'Manage', items: [{ label: 'Products', path: '/app/products', icon: Boxes }, { label: 'Orders', path: '/app/orders', icon: ClipboardList }, { label: 'Customers', path: '/app/customers', icon: Users }, { label: 'Transactions', path: '/app/transactions', icon: FileText }] },
-  { title: 'Business', items: [{ label: 'Reports', path: '/app/reports', icon: BarChart3 }, { label: 'Settings', path: '/app/settings', icon: Settings2 }] },
+  { title: 'Business', items: [{ label: 'Subscription', path: '/app/subscription', icon: CreditCard }, { label: 'Reports', path: '/app/reports', icon: BarChart3 }, { label: 'Settings', path: '/app/settings', icon: Settings2 }] },
 ]
 const PLATFORM_ADMIN_EMAIL = 'melhan922@gmail.com'
 
@@ -315,6 +316,8 @@ function Workspace({ member }: { member: Member | null }) {
               ? <ProductsPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} />
               : location.pathname === '/app/orders'
                 ? <OrdersPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} />
+                : location.pathname === '/app/subscription'
+                  ? <SubscriptionPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} role={member?.role ?? 'cashier'} />
               : location.pathname === '/app/customers'
                 ? <CustomersPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} />
                 : location.pathname === '/app/transactions'
