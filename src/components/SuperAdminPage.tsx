@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Building2, FileText, Package, Search, ShieldCheck, Store } from 'lucide-react'
+import { Building2, CreditCard, FileText, Package, Search, ShieldCheck, Store } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 
@@ -9,6 +9,7 @@ type Shop = {
   business_type: string
   status: string
   joined_at: string
+  subscription_expires_at: string | null
   owner_email: string | null
   phone: string | null
   address: string | null
@@ -18,6 +19,13 @@ type Shop = {
 
 const countFormat = new Intl.NumberFormat('en-IN')
 const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' })
+const subscriptionDateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+
+function subscriptionState(expiresAt: string | null) {
+  if (!expiresAt) return { label: 'Not subscribed', className: 'unsubscribed' }
+  if (new Date(expiresAt).getTime() <= Date.now()) return { label: 'Expired', className: 'expired' }
+  return { label: 'Paid · Active', className: 'active' }
+}
 
 export default function SuperAdminPage() {
   const [shops, setShops] = useState<Shop[]>([])
@@ -63,12 +71,15 @@ export default function SuperAdminPage() {
     const term = search.trim().toLowerCase()
     if (!term) return shops
     return shops.filter((shop) =>
-      [shop.shop_name, shop.business_type, shop.owner_email, shop.phone, shop.address]
+      [shop.shop_name, shop.business_type, shop.owner_email, shop.phone, shop.address, subscriptionState(shop.subscription_expires_at).label]
         .some((value) => value?.toLowerCase().includes(term)))
   }, [shops, search])
 
   const productCount = shops.reduce((sum, shop) => sum + Number(shop.product_count), 0)
   const invoiceCount = shops.reduce((sum, shop) => sum + Number(shop.invoice_count), 0)
+  const activeSubscriptionCount = shops.filter((shop) =>
+    shop.subscription_expires_at && new Date(shop.subscription_expires_at).getTime() > Date.now(),
+  ).length
 
   if (loading) return <main className="center-screen"><div className="loading-screen"><span className="brand-mark"><Store size={20} /></span><span className="loading-line" /></div></main>
   if (authorized !== true) {
@@ -83,19 +94,24 @@ export default function SuperAdminPage() {
         <article><span><Building2 size={17} /> Registered shops</span><strong>{countFormat.format(shops.length)}</strong></article>
         <article><span><Package size={17} /> Products</span><strong>{countFormat.format(productCount)}</strong></article>
         <article><span><FileText size={17} /> Invoices created</span><strong>{countFormat.format(invoiceCount)}</strong></article>
+        <article><span><CreditCard size={17} /> Active subscriptions</span><strong>{countFormat.format(activeSubscriptionCount)}</strong></article>
       </section>
-      <div className="module-toolbar"><div className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search shops, owner email, or phone" /></div></div>
-      <div className="data-card platform-shops-table"><table><thead><tr><th>Shop</th><th>Owner contact</th><th>Products</th><th>Invoices</th><th>Date joined</th><th>Status</th></tr></thead><tbody>
+      <div className="module-toolbar"><div className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search shops, contact, or subscription status" /></div></div>
+      <div className="data-card platform-shops-table"><table><thead><tr><th>Shop</th><th>Owner contact</th><th>Products</th><th>Invoices</th><th>Date joined</th><th>Subscription</th><th>Status</th></tr></thead><tbody>
         {visibleShops.length === 0
-          ? <tr><td colSpan={6}><div className="table-empty"><Building2 size={24} /><strong>{shops.length ? 'No shops match your search' : 'No shops registered yet'}</strong></div></td></tr>
-          : visibleShops.map((shop) => <tr key={shop.business_id}>
-            <td><strong>{shop.shop_name}</strong><small className="table-subtext">{shop.business_type.replaceAll('_', ' ')}</small>{shop.address && <small className="table-subtext">{shop.address}</small>}</td>
-            <td>{shop.owner_email || '—'}<small className="table-subtext">{shop.phone || 'No shop phone'}</small></td>
-            <td>{countFormat.format(Number(shop.product_count))}</td>
-            <td>{countFormat.format(Number(shop.invoice_count))}</td>
-            <td>{dateFormat.format(new Date(shop.joined_at))}</td>
-            <td><span className={`platform-status ${shop.status}`}>{shop.status}</span></td>
-          </tr>)}
+          ? <tr><td colSpan={7}><div className="table-empty"><Building2 size={24} /><strong>{shops.length ? 'No shops match your search' : 'No shops registered yet'}</strong></div></td></tr>
+          : visibleShops.map((shop) => {
+            const subscription = subscriptionState(shop.subscription_expires_at)
+            return <tr key={shop.business_id}>
+              <td><strong>{shop.shop_name}</strong><small className="table-subtext">{shop.business_type.replaceAll('_', ' ')}</small>{shop.address && <small className="table-subtext">{shop.address}</small>}</td>
+              <td>{shop.owner_email || '—'}<small className="table-subtext">{shop.phone || 'No shop phone'}</small></td>
+              <td>{countFormat.format(Number(shop.product_count))}</td>
+              <td>{countFormat.format(Number(shop.invoice_count))}</td>
+              <td>{dateFormat.format(new Date(shop.joined_at))}</td>
+              <td><span className={`platform-status ${subscription.className}`}>{subscription.label}</span>{shop.subscription_expires_at && <small className="table-subtext">Until {subscriptionDateFormat.format(new Date(shop.subscription_expires_at))}</small>}</td>
+              <td><span className={`platform-status ${shop.status}`}>{shop.status}</span></td>
+            </tr>
+          })}
       </tbody></table></div>
     </div>
   )

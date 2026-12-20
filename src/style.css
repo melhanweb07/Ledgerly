@@ -86,6 +86,30 @@ a { color: inherit; text-decoration: none; }
 .auth-switch { padding-top: 24px; color: #858d86; text-align: center; font-size: 11px; }
 .auth-switch button { border: 0; padding: 0; color: #26764f; background: none; font-size: inherit; font-weight: 700; }
 .auth-legal { font-size: 10px; letter-spacing: 0; }
+.auth-legal a { color: inherit; }
+.signup-consent { display: flex; align-items: flex-start; gap: 9px; color: #737d74; font-size: 10px; line-height: 1.65; }
+.signup-consent > input { flex: 0 0 auto; width: 15px; height: 15px; margin: 2px 0 0; accent-color: #26764f; }
+.signup-consent a,.legal-content a,.subscription-legal-links a { color: #26764f; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.legal-page { min-height: 100vh; display: flex; flex-direction: column; padding: 24px clamp(18px, 6vw, 72px); color: #465047; background: #f7f8f6; }
+.legal-header,.legal-footer { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.legal-header { min-height: 42px; }
+.legal-back { display: inline-flex; align-items: center; gap: 6px; color: #69756b; font-size: 11px; }
+.legal-content { width: min(100%, 780px); margin: 38px auto 48px; padding: clamp(24px, 5vw, 48px); border: 1px solid #e8ece7; border-radius: 16px; background: #fff; box-shadow: 0 12px 40px #293e2908; font-size: 13px; line-height: 1.8; }
+.legal-content > .eyebrow { margin: 0 0 8px; font-size: 9px; letter-spacing: 1px; }
+.legal-content h1 { margin: 0 0 17px; color: #29332b; font: 700 clamp(25px, 4vw, 34px) Manrope,sans-serif; letter-spacing: -1px; }
+.legal-content h2 { margin: 27px 0 8px; color: #344238; font: 700 16px Manrope,sans-serif; }
+.legal-content p { margin: 0 0 13px; }
+.legal-content ul { display: grid; gap: 8px; margin: 10px 0 16px; padding-left: 21px; }
+.legal-content li::marker { color: #4a8a61; }
+.legal-contact { color: #788279; font-size: 11px; }
+.legal-plan-card { margin: 24px 0; padding: 22px; border: 1px solid #e4ece4; border-radius: 12px; background: #fbfdfb; }
+.legal-plan-card > .eyebrow { margin-bottom: 5px; font-size: 9px; letter-spacing: 1px; }
+.legal-plan-price { display: flex; align-items: baseline; gap: 6px; margin: 0 0 16px !important; color: #7a857b; }
+.legal-plan-price strong { color: #285d3c; font: 800 36px Manrope,sans-serif; }
+.legal-footer { margin-top: auto; padding: 18px 0 4px; color: #848d85; font-size: 10px; }
+.legal-footer nav,.subscription-legal-links { display: flex; flex-wrap: wrap; gap: 14px; }
+.legal-footer a { color: #657268; }
+.subscription-legal-links { margin: 12px 0 0; font-size: 9px; }
 
 .setup-page { min-height: 100vh; padding: 30px clamp(24px, 6vw, 80px); background: #f7f8f6; }
 .setup-card { width: min(100%, 480px); margin: 10vh auto 0; padding: 38px; border: 1px solid #e9ede8; border-radius: 16px; background: white; box-shadow: 0 10px 40px #293e2909; }
@@ -337,7 +361,7 @@ a { color: inherit; text-decoration: none; }
 .invoice-actions .button-secondary { margin-right: auto; }
 .invoice-layer .invoice-preview { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .module-page { max-width: 1180px; margin: 0 auto; padding: 34px 36px 40px; }
-.platform-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+.platform-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
 .platform-summary article { display: grid; gap: 13px; min-height: 100px; padding: 15px; border: 1px solid #e7ebe6; border-radius: 11px; background: #fff; }
 .platform-summary article span { display: flex; align-items: center; gap: 8px; color: #788279; font-size: 10px; }
 .platform-summary article span svg { color: #518261; }
@@ -345,6 +369,8 @@ a { color: inherit; text-decoration: none; }
 .platform-status { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 99px; color: #667269; background: #edf2ee; font-size: 8px; font-weight: 700; text-transform: capitalize; }
 .platform-status.active { color: #347b56; background: #edf6ef; }
 .platform-status.suspended,.platform-status.deactivated { color: #9a5d55; background: #fff1ee; }
+.platform-status.expired { color: #986f35; background: #fff6e6; }
+.platform-status.unsubscribed { color: #718078; background: #edf2ee; }
 .platform-access-card .button { margin-top: 8px; }
 .platform-shops-table td { min-width: 90px; }
 .platform-shops-table td:first-child { min-width: 190px; }

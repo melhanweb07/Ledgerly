@@ -14,6 +14,7 @@ import PublicShopPage from './components/PublicShopPage'
 import { PwaInstallButton } from './components/PwaControls'
 import SubscriptionPage from './components/SubscriptionPage'
 import SuperAdminPage from './components/SuperAdminPage'
+import LegalPages, { isLegalPagePath, LEGAL_PRIVACY_VERSION, LEGAL_TERMS_VERSION } from './components/LegalPages'
 import { CustomersPage, OrdersPage, ProductsPage, ReportsPage, SettingsPage, TransactionsPage } from './components/WorkspaceModules'
 
 type Member = {
@@ -62,6 +63,7 @@ function App() {
   }, [user])
 
   if (loading) return <LoadingScreen />
+  if (isLegalPagePath(location.pathname)) return <LegalPages />
 
   const isPublicRoute = location.pathname === '/login' || location.pathname === '/signup'
   const isPublicShopRoute = location.pathname.startsWith('/shop/')
@@ -98,6 +100,7 @@ function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
+  const [legalAccepted, setLegalAccepted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -131,9 +134,24 @@ function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
       setError('Connect Supabase to enable account access. Copy .env.example to .env.local and add your project URL and anon key.')
       return
     }
+    if (isSignup && !legalAccepted) {
+      setError('Please agree to the Terms and Conditions and acknowledge the Privacy Policy to create an account.')
+      return
+    }
     setBusy(true)
     const result = isSignup
-      ? await supabase.auth.signUp({ email, password, options: { data: { full_name: name } } })
+      ? await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              full_name: name,
+              legal_accepted: true,
+              terms_version: LEGAL_TERMS_VERSION,
+              privacy_policy_version: LEGAL_PRIVACY_VERSION,
+            },
+          },
+        })
       : await supabase.auth.signInWithPassword({ email, password })
     setBusy(false)
     if (result.error) {
@@ -173,14 +191,18 @@ function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
             {isSignup && <label>Your name<input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Aanya Sharma" required /></label>}
             <label>Email address<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@yourbusiness.com" required /></label>
             <label>Password<input type="password" autoComplete={isSignup ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" minLength={8} required /></label>
+            {isSignup && <div className="signup-consent">
+              <input id="legal-consent" type="checkbox" checked={legalAccepted} onChange={(event) => setLegalAccepted(event.target.checked)} required />
+              <div><label htmlFor="legal-consent">I agree to the Terms and Conditions and Privacy Policy.</label><div><Link to="/terms" target="_blank" rel="noreferrer">Read Terms</Link>{' · '}<Link to="/privacy-policy" target="_blank" rel="noreferrer">Privacy Policy</Link>{' · '}<Link to="/subscription-plan" target="_blank" rel="noreferrer">Subscription plan</Link></div></div>
+            </div>}
             {error && <div className="form-message form-error">{error}</div>}
             {notice && <div className="form-message form-success">{notice}</div>}
             <button className="button button-primary auth-submit" disabled={busy}>{busy ? 'Please wait…' : isSignup ? 'Create account' : 'Sign in'}<ArrowRight size={17} /></button>
           </form>
           {!isSignup && <div className="admin-auth-option"><span>Platform administrator?</span><button type="button" className="button button-secondary" onClick={() => void signInAsPlatformAdmin()} disabled={busy}><GoogleMark /> Continue with Google</button><small>Use the authorized admin Google account.</small></div>}
-          <div className="auth-switch">{isSignup ? 'Already have an account?' : 'New to Ledgerly?'} <button onClick={() => { setIsSignup(!isSignup); setError(''); setNotice('') }}>{isSignup ? 'Sign in' : 'Create an account'}</button></div>
+          <div className="auth-switch">{isSignup ? 'Already have an account?' : 'New to Ledgerly?'} <button onClick={() => { setIsSignup(!isSignup); setLegalAccepted(false); setError(''); setNotice('') }}>{isSignup ? 'Sign in' : 'Create an account'}</button></div>
         </div>
-        <div className="auth-legal"><span>© 2026 Ledgerly</span><span>Privacy&nbsp; · &nbsp;Terms</span></div>
+        <div className="auth-legal"><span>© 2026 Ledgerly</span><span><Link to="/privacy-policy">Privacy</Link>&nbsp; · &nbsp;<Link to="/terms">Terms</Link>&nbsp; · &nbsp;<Link to="/subscription-plan">Plan</Link></span></div>
       </section>
     </main>
   )

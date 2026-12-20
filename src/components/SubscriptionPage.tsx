@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { CreditCard, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { useLanguage } from '../i18n/LanguageContext'
 import { supabase } from '../lib/supabase'
 
@@ -181,6 +182,7 @@ export default function SubscriptionPage({ businessId, businessName, role }: Pro
         ? <button className="button button-primary subscription-pay-button" onClick={() => void startPayment()} disabled={loading || busy}>{busy ? t('Opening secure checkout…') : active ? t('Renew for ₹199') : t('Pay ₹199 and start billing')} {!busy && <CreditCard size={15} />}</button>
         : <p className="subscription-owner-note">{t('Ask the shop owner to activate or renew the subscription.')}</p>}
       <div className="subscription-note"><ShieldCheck size={16} /><span>{t('Payments are securely processed by Razorpay. Access starts only after payment verification.')}</span></div>
+      <p className="subscription-legal-links"><Link to="/subscription-plan">Plan details</Link><Link to="/terms">Terms</Link><Link to="/privacy-policy">Privacy</Link></p>
       {message && <div className="form-message form-success" role="status">{message}</div>}
       {error && <div className="form-message form-error" role="alert">{error}</div>}
     </section>
