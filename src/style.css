@@ -362,9 +362,15 @@ a { color: inherit; text-decoration: none; }
 .invoice-studio-controls .form-message { grid-column: 1 / -1; }
 .invoice-studio-preview { width: 100%; min-height: 0; padding: 20px; border-radius: 9px; box-shadow: 0 5px 20px #2636280d; }
 .invoice-studio-preview.invoice-layout-banner .invoice-preview-head { margin: -20px -20px 0; padding: 20px 20px 16px; }
-.invoice-actions { justify-content: flex-end; }
-.invoice-actions .button { min-width: 120px; }
+.invoice-share-info { display: grid; gap: 4px; padding: 8px 22px 0; color: #788279; font-size: 9px; line-height: 1.5; }
+.invoice-share-info p { margin: 0; }
+.invoice-share-info [role="status"] { color: #397954; }
+.invoice-actions { flex-wrap: wrap; justify-content: flex-end; }
+.invoice-actions .button { min-width: 100px; }
 .invoice-actions .button-secondary { margin-right: auto; }
+.button-whatsapp { color: #fff; background: #198754; }
+.button-whatsapp:hover { background: #146c43; }
+.button-whatsapp:disabled { opacity: .6; cursor: wait; }
 .invoice-layer .invoice-preview { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .module-page { max-width: 1180px; margin: 0 auto; padding: 34px 36px 40px; }
 .platform-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }

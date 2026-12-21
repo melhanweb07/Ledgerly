@@ -43,7 +43,7 @@ function colorFromHex(hex: string): [number, number, number] {
   ]
 }
 
-export function downloadInvoicePdf(data: InvoicePdfData, printWindow?: Window | null) {
+function buildInvoicePdf(data: InvoicePdfData) {
   const design = parseInvoiceDesign(data.design)
   const pdf = new jsPDF({ unit: 'mm', format: 'a4' })
   const pageWidth = pdf.internal.pageSize.getWidth()
@@ -222,6 +222,15 @@ export function downloadInvoicePdf(data: InvoicePdfData, printWindow?: Window | 
   pdf.setFont('helvetica', 'normal')
   pdf.setFontSize(7)
   pdf.text('Generated with NammaDukaan', pageWidth / 2, pageHeight - 9, { align: 'center' })
+  return pdf
+}
+
+export function createInvoicePdfBlob(data: InvoicePdfData) {
+  return buildInvoicePdf(data).output('blob')
+}
+
+export function downloadInvoicePdf(data: InvoicePdfData, printWindow?: Window | null) {
+  const pdf = buildInvoicePdf(data)
   if (printWindow) {
     pdf.autoPrint()
     printWindow.location.href = pdf.output('bloburl').toString()
