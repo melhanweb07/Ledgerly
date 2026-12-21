@@ -602,7 +602,7 @@ export function ReportsPage({ businessId }: ModuleProps) {
     const csv = ['metric,amount',`gross_sales,${gross}`,`discounts,${discounts}`,`tax,${taxes}`,`net_revenue,${net}`].join('\n')
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-    link.download = 'ledgerly-report.csv'
+    link.download = 'nammadukaan-report.csv'
     link.click()
   }}><Download size={15} /> {t('Export CSV')}</button></div>{loading ? <div className="table-loading">{t('Loading reports…')}</div> : <><div className="report-grid"><article><span>{t('Gross sales')}</span><strong>{money(gross, language)}</strong></article><article><span>{t('Discounts')}</span><strong>{money(discounts, language)}</strong></article><article><span>{t('Tax collected')}</span><strong>{money(taxes, language)}</strong></article><article><span>{t('Net revenue')}</span><strong>{money(net, language)}</strong></article></div><div className="report-chart-card"><header><div><h2>{t('Sales by invoice')}</h2><p>{t('Recorded transaction values')}</p></div><BarChart3 size={18} /></header><div className="simple-bars">{invoices.slice(-12).map((invoice, index) => <div key={index}><span style={{ height: `${Math.max(8, Number(invoice.grand_total) / Math.max(...invoices.map((entry) => Number(entry.grand_total)), 1) * 100)}%` }} /><small>{new Date(invoice.created_at).getDate()}</small></div>)}</div></div></>}</div>
 }

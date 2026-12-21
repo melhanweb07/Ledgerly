@@ -1,6 +1,6 @@
 # Razorpay subscriptions
 
-Ledgerly charges **₹199 for 30 days** of billing access. Product management remains available without a subscription, while invoice creation and sales require an active subscription. Renewals are manual; each verified payment extends the current expiry by 30 days.
+NammaDukaan charges **₹199 for 30 days** of billing access. Product management remains available without a subscription, while invoice creation and sales require an active subscription. Renewals are manual; each verified payment extends the current expiry by 30 days.
 
 ## Database
 

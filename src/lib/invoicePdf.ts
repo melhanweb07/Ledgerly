@@ -221,7 +221,7 @@ export function downloadInvoicePdf(data: InvoicePdfData, printWindow?: Window | 
   }
   pdf.setFont('helvetica', 'normal')
   pdf.setFontSize(7)
-  pdf.text('Generated with Ledgerly', pageWidth / 2, pageHeight - 9, { align: 'center' })
+  pdf.text('Generated with NammaDukaan', pageWidth / 2, pageHeight - 9, { align: 'center' })
   if (printWindow) {
     pdf.autoPrint()
     printWindow.location.href = pdf.output('bloburl').toString()

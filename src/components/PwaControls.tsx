@@ -21,10 +21,10 @@ export default function PwaControls() {
     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
   const isAndroid = /android/i.test(navigator.userAgent)
   const helpInstructions = isIos
-    ? <>In Safari, tap <strong>Share</strong>, then choose <strong>Add to Home Screen</strong>. On iPhone or iPad, open Ledgerly from the new icon.</>
+    ? <>In Safari, tap <strong>Share</strong>, then choose <strong>Add to Home Screen</strong>. On iPhone or iPad, open NammaDukaan from the new icon.</>
     : isAndroid
-      ? <>In Chrome, tap <strong>⋮</strong>, then choose <strong>Install app</strong> or <strong>Add to Home screen</strong>. If you do not see that option, update Chrome and reload Ledgerly.</>
-      : <>Open your browser menu and choose <strong>Install app</strong> or <strong>Create shortcut</strong> to add Ledgerly.</>
+      ? <>In Chrome, tap <strong>⋮</strong>, then choose <strong>Install app</strong> or <strong>Add to Home screen</strong>. If you do not see that option, update Chrome and reload NammaDukaan.</>
+      : <>Open your browser menu and choose <strong>Install app</strong> or <strong>Create shortcut</strong> to add NammaDukaan.</>
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,
@@ -93,7 +93,7 @@ export default function PwaControls() {
     <div className="pwa-controls" aria-live="polite">
       {offline && <div className="pwa-notice pwa-offline"><WifiOff size={16} /><span><strong>You’re offline.</strong> Business data and payments need an internet connection.</span></div>}
       {needRefresh && <div className="pwa-notice pwa-update"><RefreshCw size={16} /><span><strong>Update ready.</strong> Reload to use the latest version.</span><button className="button button-primary pwa-action" onClick={() => void updateServiceWorker(true)}>Update</button></div>}
-      {installHelp && <div className="pwa-help-backdrop" role="presentation" onClick={() => setInstallHelp(false)}><section className="pwa-help-card" role="dialog" aria-modal="true" aria-labelledby="pwa-help-title" onClick={(event) => event.stopPropagation()}><button className="icon-button pwa-help-close" onClick={() => setInstallHelp(false)} aria-label="Close"><X size={17} /></button><span className="pwa-app-mark"><Download size={17} /></span><h2 id="pwa-help-title">Add Ledgerly to your Home Screen</h2><p>{helpInstructions}</p><button className="button button-primary" onClick={() => setInstallHelp(false)}><Check size={15} /> Got it</button></section></div>}
+      {installHelp && <div className="pwa-help-backdrop" role="presentation" onClick={() => setInstallHelp(false)}><section className="pwa-help-card" role="dialog" aria-modal="true" aria-labelledby="pwa-help-title" onClick={(event) => event.stopPropagation()}><button className="icon-button pwa-help-close" onClick={() => setInstallHelp(false)} aria-label="Close"><X size={17} /></button><span className="pwa-app-mark"><Download size={17} /></span><h2 id="pwa-help-title">Add NammaDukaan to your Home Screen</h2><p>{helpInstructions}</p><button className="button button-primary" onClick={() => setInstallHelp(false)}><Check size={15} /> Got it</button></section></div>}
     </div>
   )
 }
@@ -125,6 +125,6 @@ export function PwaInstallButton() {
   if (installed || (!available && !canShowManualInstructions)) return null
 
   return <button className="footer-install-button" type="button" onClick={() => window.dispatchEvent(new Event(INSTALL_REQUEST_EVENT))}>
-    <Download size={12} /> {t('Install Ledgerly')}
+    <Download size={12} /> {t('Install NammaDukaan')}
   </button>
 }

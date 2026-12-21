@@ -128,7 +128,7 @@ export default function SubscriptionPage({ businessId, businessName, role }: Pro
         key: order.key_id,
         amount: order.amount,
         currency: order.currency,
-        name: 'Ledgerly',
+        name: 'NammaDukaan',
         description: t('30 days of billing access'),
         order_id: order.order_id,
         prefill: order.prefill,

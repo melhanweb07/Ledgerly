@@ -169,7 +169,7 @@ function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   return (
     <main className="auth-page">
       <section className="auth-story">
-        <Link className="brand brand-light" to="/login"><span className="brand-mark"><Store size={19} /></span> ledgerly</Link>
+        <Link className="brand brand-light" to="/login"><span className="brand-mark"><Store size={19} /></span> NammaDukaan</Link>
         <div className="story-content">
           <div className="eyebrow"><Sparkles size={14} /> BILLING, MADE SIMPLE</div>
           <h1>Make every sale<br /><em>feel effortless.</em></h1>
@@ -184,7 +184,7 @@ function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         <div className="auth-form-wrap">
           <div className="form-icon"><Store size={21} /></div>
           <p className="eyebrow muted">{isSignup ? 'GET STARTED' : 'WELCOME BACK'}</p>
-          <h2>{isSignup ? 'Create your account' : 'Sign in to Ledgerly'}</h2>
+          <h2>{isSignup ? 'Create your account' : 'Sign in to NammaDukaan'}</h2>
           <p className="form-subtitle">{isSignup ? 'Start with your email. Your workspace comes next.' : 'Your business is ready when you are.'}</p>
           {!supabaseConfigured && <div className="config-hint"><CircleHelp size={16} /><span>Supabase is not configured yet. Add credentials to <code>.env.local</code> to enable sign-in.</span></div>}
           <form onSubmit={submit} className="auth-form">
@@ -200,9 +200,9 @@ function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
             <button className="button button-primary auth-submit" disabled={busy}>{busy ? 'Please wait…' : isSignup ? 'Create account' : 'Sign in'}<ArrowRight size={17} /></button>
           </form>
           {!isSignup && <div className="admin-auth-option"><span>Platform administrator?</span><button type="button" className="button button-secondary" onClick={() => void signInAsPlatformAdmin()} disabled={busy}><GoogleMark /> Continue with Google</button><small>Use the authorized admin Google account.</small></div>}
-          <div className="auth-switch">{isSignup ? 'Already have an account?' : 'New to Ledgerly?'} <button onClick={() => { setIsSignup(!isSignup); setLegalAccepted(false); setError(''); setNotice('') }}>{isSignup ? 'Sign in' : 'Create an account'}</button></div>
+          <div className="auth-switch">{isSignup ? 'Already have an account?' : 'New to NammaDukaan?'} <button onClick={() => { setIsSignup(!isSignup); setLegalAccepted(false); setError(''); setNotice('') }}>{isSignup ? 'Sign in' : 'Create an account'}</button></div>
         </div>
-        <div className="auth-legal"><span>© 2026 Ledgerly</span><span><Link to="/privacy-policy">Privacy</Link>&nbsp; · &nbsp;<Link to="/terms">Terms</Link>&nbsp; · &nbsp;<Link to="/subscription-plan">Plan</Link></span></div>
+        <div className="auth-legal"><span>© 2026 NammaDukaan</span><span><Link to="/privacy-policy">Privacy</Link>&nbsp; · &nbsp;<Link to="/terms">Terms</Link>&nbsp; · &nbsp;<Link to="/subscription-plan">Plan</Link></span></div>
       </section>
     </main>
   )
@@ -238,7 +238,7 @@ function SetupPage({ onCreated }: { onCreated: () => void }) {
 
   return (
     <main className="setup-page">
-      <Link className="brand" to="/app"><span className="brand-mark"><Store size={19} /></span> ledgerly</Link>
+      <Link className="brand" to="/app"><span className="brand-mark"><Store size={19} /></span> NammaDukaan</Link>
       <div className="setup-card">
         <div className="form-icon"><Building2 size={21} /></div>
         <p className="eyebrow muted">FIRST, THE BASICS</p>
@@ -318,8 +318,8 @@ function Workspace({ member }: { member: Member | null }) {
   return (
     <div className="workspace">
       <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
-        <div className="sidebar-brand"><Link className="brand" to="/app"><span className="brand-mark"><Store size={19} /></span> ledgerly</Link><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label="Close navigation"><X size={18} /></button></div>
-        <button className="business-switcher"><span className="business-avatar">{business?.name.slice(0, 1).toUpperCase() || 'L'}</span><span className="business-info"><strong>{business?.name || 'Your business'}</strong><small>{member?.role === 'owner' ? 'Owner workspace' : 'Business workspace'}</small></span><ChevronDown size={15} /></button>
+        <div className="sidebar-brand"><Link className="brand" to="/app"><span className="brand-mark"><Store size={19} /></span> NammaDukaan</Link><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label="Close navigation"><X size={18} /></button></div>
+        <button className="business-switcher"><span className="business-avatar">{business?.name.slice(0, 1).toUpperCase() || 'N'}</span><span className="business-info"><strong>{business?.name || 'Your business'}</strong><small>{member?.role === 'owner' ? 'Owner workspace' : 'Business workspace'}</small></span><ChevronDown size={15} /></button>
         <nav className="main-nav" aria-label="Main navigation">
           {navigation.map((group) => <div className="nav-group" key={group.title}><span className="nav-heading">{t(group.title)}</span>{group.items.map(({ label, path, icon: Icon }) => <Link key={path} to={path} onClick={() => setMenuOpen(false)} className={`nav-link ${location.pathname === path ? 'nav-active' : ''}`}><Icon size={18} strokeWidth={1.8} /><span>{t(label)}</span>{label === 'Billing' && <span className="nav-new">POS</span>}</Link>)}</div>)}
           {isPlatformAdmin && <div className="nav-group"><span className="nav-heading">{t('Platform')}</span><Link to="/super-admin" onClick={() => setMenuOpen(false)} className={`nav-link ${location.pathname === '/super-admin' ? 'nav-active' : ''}`}><ShieldCheck size={18} strokeWidth={1.8} /><span>{t('Super Admin')}</span></Link></div>}
@@ -350,7 +350,7 @@ function Workspace({ member }: { member: Member | null }) {
                       ? <SettingsPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} />
                       : <ComingSoonPage title={pageTitle(location.pathname)} />}
         <footer className="workspace-legal-footer">
-          <span>© 2026 Ledgerly</span>
+          <span>© 2026 NammaDukaan</span>
           <nav aria-label="Legal links"><Link to="/terms">Terms and Conditions</Link><Link to="/privacy-policy">Privacy Policy</Link></nav>
         </footer>
       </main>

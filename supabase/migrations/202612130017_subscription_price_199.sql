@@ -20,7 +20,7 @@ begin
   where b.id = new.business_id;
 
   if subscription_expiry is null or subscription_expiry <= now() then
-    raise exception 'An active Ledgerly subscription is required to create invoices. Renew your subscription to continue.'
+    raise exception 'An active NammaDukaan subscription is required to create invoices. Renew your subscription to continue.'
       using errcode = 'P0001';
   end if;
   return new;

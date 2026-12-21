@@ -133,13 +133,13 @@ export default function PublicShopPage() {
   }
 
   if (loading) return <main className="public-shop-state">{t('Loading shop…')}</main>
-  if (!catalog) return <main className="public-shop-state"><ShieldCheck size={26} /><h1>{t('Shop unavailable')}</h1><p>{error}</p><Link to="/login">{t('Go to Ledgerly')}</Link></main>
+  if (!catalog) return <main className="public-shop-state"><ShieldCheck size={26} /><h1>{t('Shop unavailable')}</h1><p>{error}</p><Link to="/login">{t('Go to NammaDukaan')}</Link></main>
 
   const shop = catalog.shop
   return (
     <main className="public-shop-page">
       <header>
-        <Link to="/login"><span className="brand-mark"><Store size={18} /></span> Ledgerly</Link>
+        <Link to="/login"><span className="brand-mark"><Store size={18} /></span> NammaDukaan</Link>
         <label className="public-language"><span>{t('Language')}</span><select value={language} onChange={(event) => setLanguage(event.target.value as AppLanguage)} aria-label={t('Interface language')}><option value="en">EN</option><option value="hi">हि</option><option value="ta">த</option></select></label>
       </header>
       <section className="public-shop-hero">

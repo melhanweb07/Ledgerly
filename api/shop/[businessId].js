@@ -74,13 +74,13 @@ export default async function handler(req, res) {
 <meta name="twitter:title" content="${name}">
 <meta name="twitter:description" content="${description}">
 <meta name="twitter:image" content="${safeImageUrl}">
-<title>${name} · Ledgerly</title>
+<title>${name} · NammaDukaan</title>
 </head>
 <body style="margin:0;background:#f5f7f4;color:#344238;font:16px/1.6 system-ui,sans-serif">
 <main style="box-sizing:border-box;max-width:760px;margin:48px auto;padding:24px">
 <article style="overflow:hidden;border:1px solid #e4eae3;border-radius:20px;background:#fff;box-shadow:0 12px 40px #223a2812">
 <img src="${safeImageUrl}" alt="${name}" style="display:block;width:100%;max-height:420px;object-fit:cover;background:#edf2ed">
-<div style="padding:28px"><p style="margin:0 0 8px;color:#61816a;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase">${htmlEscape(shop.business_type)}</p><h1 style="margin:0 0 12px;font-size:32px;line-height:1.2">${name}</h1><p style="margin:0;color:#69756b">${description}</p><a href="${htmlEscape(origin)}" style="display:inline-block;margin-top:24px;padding:12px 18px;border-radius:10px;background:#176745;color:#fff;text-decoration:none;font-weight:700">Visit Ledgerly</a></div>
+<div style="padding:28px"><p style="margin:0 0 8px;color:#61816a;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase">${htmlEscape(shop.business_type)}</p><h1 style="margin:0 0 12px;font-size:32px;line-height:1.2">${name}</h1><p style="margin:0;color:#69756b">${description}</p><a href="${htmlEscape(origin)}" style="display:inline-block;margin-top:24px;padding:12px 18px;border-radius:10px;background:#176745;color:#fff;text-decoration:none;font-weight:700">Visit NammaDukaan</a></div>
 </article>
 </main>
 </body>

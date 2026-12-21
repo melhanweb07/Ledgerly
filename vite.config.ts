@@ -12,8 +12,8 @@ export default defineConfig({
       includeAssets: ['favicon.svg', 'pwa-icon.svg', 'pwa-maskable.svg', 'pwa-icon-192.png', 'pwa-icon-512.png', 'pwa-maskable-512.png'],
       manifest: {
         id: '/',
-        name: 'Ledgerly — Smart Billing & POS',
-        short_name: 'Ledgerly',
+        name: 'NammaDukaan — Smart Billing & POS',
+        short_name: 'NammaDukaan',
         description: 'Simple billing and point of sale for independent businesses.',
         lang: 'en-IN',
         start_url: '/',
