@@ -318,7 +318,7 @@ function Workspace({ member }: { member: Member | null }) {
   return (
     <div className="workspace">
       <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
-        <div className="sidebar-brand"><Link className="brand" to="/app"><span className="brand-mark"><Store size={19} /></span> NammaDukaan</Link><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label="Close navigation"><X size={18} /></button></div>
+        <div className="sidebar-brand"><Link className="brand" to="/app"><span className="brand-mark"><img src="/pwa-maskable-512.png" alt="" /></span> NammaDukaan</Link><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label="Close navigation"><X size={18} /></button></div>
         <button className="business-switcher"><span className="business-avatar">{business?.name.slice(0, 1).toUpperCase() || 'N'}</span><span className="business-info"><strong>{business?.name || 'Your business'}</strong><small>{member?.role === 'owner' ? 'Owner workspace' : 'Business workspace'}</small></span><ChevronDown size={15} /></button>
         <nav className="main-nav" aria-label="Main navigation">
           {navigation.map((group) => <div className="nav-group" key={group.title}><span className="nav-heading">{t(group.title)}</span>{group.items.map(({ label, path, icon: Icon }) => <Link key={path} to={path} onClick={() => setMenuOpen(false)} className={`nav-link ${location.pathname === path ? 'nav-active' : ''}`}><Icon size={18} strokeWidth={1.8} /><span>{t(label)}</span>{label === 'Billing' && <span className="nav-new">POS</span>}</Link>)}</div>)}
