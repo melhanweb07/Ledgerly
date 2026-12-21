@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Check, Minus, Plus, ShieldCheck, ShoppingBag, Store } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Minus, Plus, ShieldCheck, Store } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { localeForLanguage, useLanguage, type AppLanguage } from '../i18n/LanguageContext'
 
@@ -8,8 +8,6 @@ type ShopVariant = { id: string; name: string; unit: string; price: number }
 type ShopProduct = {
   id: string
   name: string
-  description: string | null
-  image_url: string | null
   category: string | null
   tax_rate: number
   variants: ShopVariant[]
@@ -138,7 +136,6 @@ export default function PublicShopPage() {
   if (!catalog) return <main className="public-shop-state"><ShieldCheck size={26} /><h1>{t('Shop unavailable')}</h1><p>{error}</p><Link to="/login">{t('Go to Ledgerly')}</Link></main>
 
   const shop = catalog.shop
-  const image = shop.image_url || `${window.location.origin}/pwa-icon.svg`
   return (
     <main className="public-shop-page">
       <header>
@@ -146,8 +143,8 @@ export default function PublicShopPage() {
         <label className="public-language"><span>{t('Language')}</span><select value={language} onChange={(event) => setLanguage(event.target.value as AppLanguage)} aria-label={t('Interface language')}><option value="en">EN</option><option value="hi">हि</option><option value="ta">த</option></select></label>
       </header>
       <section className="public-shop-hero">
-        <img src={image} alt={`${shop.name} ${t('shop photo')}`} />
-        <div><p className="eyebrow muted">{shop.business_type.replaceAll('_', ' ')}</p><h1>{shop.name}</h1><p>{shop.description || t('Welcome to our shop.')}</p><span className="public-order-badge"><Check size={14} /> {t('Order from the store')}</span></div>
+        <ShopLogo key={shop.image_url ?? shop.name} imageUrl={shop.image_url} name={shop.name} />
+        <div className="public-shop-info"><p className="eyebrow muted">{shop.business_type.replaceAll('_', ' ')}</p><h1>{shop.name}</h1><p>{shop.description || t('Welcome to our shop.')}</p><span className="public-order-badge"><Check size={14} /> {t('Order from the store')}</span></div>
       </section>
 
       {confirmation ? (
@@ -167,11 +164,9 @@ export default function PublicShopPage() {
             <section className="public-product-grid">
               {catalog.products.map((product) => (
                 <article className="public-product-card" key={product.id}>
-                  {product.image_url ? <img src={product.image_url} alt={product.name} /> : <div className="public-product-placeholder"><ShoppingBag size={25} /></div>}
                   <div className="public-product-copy">
-                    {product.category && <span className="public-product-category">{product.category}</span>}
+                    <span className="public-product-category">{product.category || t('Uncategorized')}</span>
                     <h3>{product.name}</h3>
-                    {product.description && <p>{product.description}</p>}
                     {product.variants.map((variant) => {
                       const selected = cart[variant.id]
                       return <div className="public-variant-row" key={variant.id}>
@@ -208,6 +203,16 @@ export default function PublicShopPage() {
       <footer className="public-shop-footer"><ArrowLeft size={13} /> {t('Order directly from the shop')}</footer>
     </main>
   )
+}
+
+function ShopLogo({ imageUrl, name }: { imageUrl: string | null; name: string }) {
+  const [failed, setFailed] = useState(false)
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
+  return <div className="public-shop-logo">
+    {imageUrl && !failed
+      ? <img src={imageUrl} alt={`${name} logo`} onError={() => setFailed(true)} />
+      : <span aria-label={`${name} logo`}>{initials || <Store size={29} />}</span>}
+  </div>
 }
 
 function updateMeta(selector: string, attribute: 'name' | 'property', key: string, value: string) {

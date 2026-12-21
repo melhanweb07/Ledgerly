@@ -33,7 +33,6 @@ type ProductRow = {
   is_active: boolean
 
   category_id: string | null
-  image_url: string | null
   categories: { id: string; name: string } | null
   product_variants: VariantRow[] | null
 }
@@ -69,7 +68,7 @@ export default function BillingPage({ businessId, businessName }: Props) {
     void Promise.all([
       supabase
         .from('products')
-        .select('id,name,description,sku,selling_price,unit,tax_rate,is_active,category_id,image_url,categories(id,name),product_variants(id,name,unit,sku,barcode,selling_price,purchase_price,is_active)')
+        .select('id,name,description,sku,selling_price,unit,tax_rate,is_active,category_id,categories(id,name),product_variants(id,name,unit,sku,barcode,selling_price,purchase_price,is_active)')
         .eq('business_id', businessId)
         .eq('is_active', true)
         .order('created_at', { ascending: false }),
@@ -151,7 +150,7 @@ export default function BillingPage({ businessId, businessName }: Props) {
       price: variant ? Number(variant.selling_price) : Number(product.selling_price),
       taxRate: Number(product.tax_rate),
       stock: null,
-      imageUrl: product.image_url,
+      imageUrl: null,
     }
     addItem(item)
   }
@@ -215,9 +214,6 @@ function ProductCard({ product, onAdd }: { product: ProductRow; onAdd: (product:
 
   return (
     <article className="product-card">
-      <div className="product-image">
-        {product.image_url ? <img src={product.image_url} alt="" /> : <div className="product-image-placeholder"><ShoppingBag size={27} /></div>}
-      </div>
       <div className="product-card-body">
         <span className="product-category">{product.categories?.name ?? t('Uncategorized')}</span>
         <h3>{product.name}</h3>
