@@ -69,6 +69,7 @@ export default function SubscriptionPage({ businessId, businessName, role }: Pro
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [now, setNow] = useState(Date.now())
 
   const refresh = useCallback(async () => {
     if (!supabase) {
@@ -92,7 +93,25 @@ export default function SubscriptionPage({ businessId, businessName, role }: Pro
 
   useEffect(() => { void refresh() }, [refresh])
 
-  const active = Boolean(expiresAt && new Date(expiresAt).getTime() > Date.now())
+  useEffect(() => {
+    if (!expiresAt) return
+    const expiry = new Date(expiresAt).getTime()
+    if (expiry <= Date.now()) return
+    const timer = window.setInterval(() => {
+      const currentTime = Date.now()
+      setNow(currentTime)
+      if (currentTime >= expiry) window.clearInterval(timer)
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [expiresAt])
+
+  const expiryTime = expiresAt ? new Date(expiresAt).getTime() : 0
+  const remainingSeconds = Math.max(0, Math.ceil((expiryTime - now) / 1000))
+  const active = remainingSeconds > 0
+  const countdownDays = Math.floor(remainingSeconds / 86400)
+  const countdownHours = Math.floor((remainingSeconds % 86400) / 3600)
+  const countdownMinutes = Math.floor((remainingSeconds % 3600) / 60)
+  const countdownRemainingSeconds = remainingSeconds % 60
   const dateLocale = language === 'ta' ? 'ta-IN' : language === 'hi' ? 'hi-IN' : 'en-IN'
 
   async function responseJson<T>(response: Response): Promise<T> {
@@ -174,12 +193,16 @@ export default function SubscriptionPage({ businessId, businessName, role }: Pro
       <div className="subscription-card-heading"><span className="subscription-icon"><CreditCard size={21} /></span><span className={`status-pill ${active ? 'paid' : 'pending'}`}>{loading ? t('Checking status…') : active ? t('Active') : t('Payment required')}</span></div>
       <p className="subscription-business-name">{businessName}</p>
       <p className="eyebrow muted">{t('30-DAY BILLING ACCESS')}</p>
-      <div className="subscription-price"><strong>₹199</strong><span>{t('for 30 days')}</span></div>
+      <div className="subscription-price"><strong>₹299</strong><span>{t('for 30 days')}</span></div>
       <p className="subscription-description">{t('Add and manage products for free. An active subscription is required to create invoices and process sales.')}</p>
       <p className="subscription-description">{t('Renewals are manual. No automatic charge is made.')}</p>
       {expiresAt && <p className="subscription-expiry">{active ? t('Your plan expires on') : t('Your plan expired on')} <strong>{new Intl.DateTimeFormat(dateLocale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(expiresAt))}</strong></p>}
+      {active && <div className="subscription-countdown" role="timer" aria-label={`${countdownDays} days, ${countdownHours} hours, ${countdownMinutes} minutes, ${countdownRemainingSeconds} seconds remaining`}>
+        <span>{t('Time remaining')}</span>
+        <strong>{countdownDays}<small>{t('Countdown day unit')}</small> {String(countdownHours).padStart(2, '0')}<small>{t('Countdown hour unit')}</small> {String(countdownMinutes).padStart(2, '0')}<small>{t('Countdown minute unit')}</small> {String(countdownRemainingSeconds).padStart(2, '0')}<small>{t('Countdown second unit')}</small></strong>
+      </div>}
       {role === 'owner'
-        ? <button className="button button-primary subscription-pay-button" onClick={() => void startPayment()} disabled={loading || busy}>{busy ? t('Opening secure checkout…') : active ? t('Renew for ₹199') : t('Pay ₹199 and start billing')} {!busy && <CreditCard size={15} />}</button>
+        ? <button className={`button button-primary subscription-pay-button${active ? ' subscription-renewal-locked' : ''}`} onClick={() => void startPayment()} disabled={loading || busy || active}>{busy ? t('Opening secure checkout…') : active ? t('Renew for ₹299') : expiresAt ? t('Renew for ₹299') : t('Pay ₹299 and start billing')} {!busy && <CreditCard size={15} />}</button>
         : <p className="subscription-owner-note">{t('Ask the shop owner to activate or renew the subscription.')}</p>}
       <div className="subscription-note"><ShieldCheck size={16} /><span>{t('Payments are securely processed by Razorpay. Access starts only after payment verification.')}</span></div>
       <p className="subscription-legal-links"><Link to="/subscription-plan">Plan details</Link><Link to="/terms">Terms</Link><Link to="/privacy-policy">Privacy</Link></p>

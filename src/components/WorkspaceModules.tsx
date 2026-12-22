@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import {
-  ArrowRight, BarChart3, Boxes, Check, Download, Edit3, Filter,
+  ArrowRight, BarChart3, Boxes, Check, Download, Edit3, Eye, EyeOff, Filter,
   Plus, Printer, Search, ShoppingBag, Tag, Trash2, Users,
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
@@ -49,6 +49,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
   const [variantDrafts, setVariantDrafts] = useState<VariantDraft[]>([createVariantDraft()])
   const [originalVariantIds, setOriginalVariantIds] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
+  const [busyProductId, setBusyProductId] = useState<string | null>(null)
   const [categoryManager, setCategoryManager] = useState(false)
   const [categoryName, setCategoryName] = useState('')
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
@@ -159,7 +160,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
       unit: variants[0].name,
       tax_rate: Number(form.get('tax_rate')),
       track_inventory: false,
-      is_active: true,
+      is_active: editing?.is_active ?? true,
     }
     const result = editing
       ? await supabase.from('products').update(payload).eq('id', editing.id).eq('business_id', businessId).select('id').single()
@@ -256,6 +257,19 @@ export function ProductsPage({ businessId }: ModuleProps) {
     else await load()
   }
 
+  async function toggleProduct(product: Product) {
+    if (!supabase || busyProductId) return
+    setBusyProductId(product.id)
+    setError('')
+    const result = await supabase.from('products')
+      .update({ is_active: !product.is_active })
+      .eq('id', product.id)
+      .eq('business_id', businessId)
+    if (result.error) setError(result.error.message)
+    else await load()
+    setBusyProductId(null)
+  }
+
   const visible = products.filter((product) =>
     product.name.toLowerCase().includes(search.toLowerCase()) ||
     product.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -269,7 +283,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
       <div className="data-card"><table><thead><tr><th>Product</th><th>SKU / barcode</th><th>Unit</th><th>Price</th><th>Status</th><th /></tr></thead><tbody>
         {loading ? <tr><td colSpan={6}><div className="table-loading">{t('Loading catalog…')}</div></td></tr> :
           visible.length === 0 ? <tr><td colSpan={6}><div className="table-empty"><Boxes size={24} /><strong>{t('No products yet')}</strong><span>{t('Add your first product to build this catalog.')}</span></div></td></tr> :
-            visible.map((product) => <tr key={product.id}><td><strong>{product.name}</strong></td><td>{product.sku ?? '—'}</td><td>{product.unit}</td><td>{money(product.selling_price, language)}</td><td><span className={product.is_active ? 'status-pill paid' : 'status-pill void'}>{product.is_active ? t('Active') : t('Inactive')}</span></td><td><div className="row-actions"><button onClick={() => void openEditor(product)} aria-label={`${t('Edit')} ${product.name}`}><Edit3 size={14} /></button><button onClick={() => void remove(product)} aria-label={`${t('Delete')} ${product.name}`}><Trash2 size={14} /></button></div></td></tr>)}
+            visible.map((product) => <tr key={product.id}><td><strong>{product.name}</strong></td><td>{product.sku ?? '—'}</td><td>{product.unit}</td><td>{money(product.selling_price, language)}</td><td><span className={product.is_active ? 'status-pill paid' : 'status-pill void'}>{product.is_active ? t('Active') : t('Inactive')}</span></td><td><div className="row-actions"><button onClick={() => void toggleProduct(product)} disabled={busyProductId !== null} aria-label={`${product.is_active ? t('Disable') : t('Enable')} ${product.name}`} title={product.is_active ? t('Hide from customers') : t('Show to customers')}>{product.is_active ? <EyeOff size={14} /> : <Eye size={14} />}</button><button onClick={() => void openEditor(product)} aria-label={`${t('Edit')} ${product.name}`}><Edit3 size={14} /></button><button onClick={() => void remove(product)} aria-label={`${t('Delete')} ${product.name}`}><Trash2 size={14} /></button></div></td></tr>)}
       </tbody></table></div>
       {editor && <div className="modal-layer"><button className="modal-backdrop" onClick={() => setEditor(false)} /><form className="editor-modal product-editor-modal" onSubmit={save}>
         <header><div><p className="eyebrow muted">{t('PRODUCT DETAILS')}</p><h2>{editing ? t('Edit product') : t('Add product')}</h2></div><button type="button" className="icon-button" onClick={() => setEditor(false)}>×</button></header>
@@ -736,9 +750,12 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
     const image = new Image()
     image.onload = () => {
       const size = 1200
+      const qrSize = 1000
+      const headerHeight = 180
+      const footerHeight = 150
       const canvas = document.createElement('canvas')
       canvas.width = size
-      canvas.height = size
+      canvas.height = headerHeight + qrSize + footerHeight
       const context = canvas.getContext('2d')
       if (!context) {
         URL.revokeObjectURL(svgUrl)
@@ -746,8 +763,22 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
         return
       }
       context.fillStyle = '#ffffff'
-      context.fillRect(0, 0, size, size)
-      context.drawImage(image, 0, 0, size, size)
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      const shopName = name.trim() || t('Your shop name')
+      let titleFontSize = 56
+      context.textAlign = 'center'
+      context.textBaseline = 'middle'
+      do {
+        context.font = `700 ${titleFontSize}px Arial, sans-serif`
+        if (context.measureText(shopName).width <= size - 96) break
+        titleFontSize -= 2
+      } while (titleFontSize > 18)
+      context.fillStyle = '#263b2d'
+      context.fillText(shopName, size / 2, headerHeight / 2, size - 96)
+      context.drawImage(image, (size - qrSize) / 2, headerHeight, qrSize, qrSize)
+      context.fillStyle = '#176745'
+      context.font = '700 42px Arial, sans-serif'
+      context.fillText('NammaDukaan', size / 2, headerHeight + qrSize + footerHeight / 2)
       URL.revokeObjectURL(svgUrl)
       canvas.toBlob((blob) => {
         if (!blob) {
@@ -809,7 +840,7 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
       <article className="shop-order-qr-card">
         <div className="shop-order-qr-copy"><span>{t('CUSTOMER ORDERING')}</span><h3>{name || t('Your shop name')}</h3><p>{shareDescription || t('Scan to browse products and place an order at the shop.')}</p></div>
         <div className="shop-order-qr-panel">
-          {shareEnabled && shareSettingsSaved ? <div id="shop-order-qr" className="shop-order-qr"><QRCodeSVG value={shareUrl} size={188} level="H" marginSize={3} /><span>{t('Scan to order')}</span></div> : <div className="shop-order-qr-unavailable">{t('Enable customer ordering and save settings to create your QR code.')}</div>}
+          {shareEnabled && shareSettingsSaved ? <div id="shop-order-qr" className="shop-order-qr"><strong>{name || t('Your shop name')}</strong><QRCodeSVG value={shareUrl} size={188} level="H" marginSize={3} /><span>NammaDukaan</span></div> : <div className="shop-order-qr-unavailable">{t('Enable customer ordering and save settings to create your QR code.')}</div>}
           <div className="shop-order-qr-downloads">
             <span>{t('DOWNLOAD QR AS')}</span>
             <button type="button" className="button button-secondary" onClick={() => downloadShopQr('png')} disabled={!shareEnabled || !shareSettingsSaved || busy}><Download size={14} /> PNG</button>

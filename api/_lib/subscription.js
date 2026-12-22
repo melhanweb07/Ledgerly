@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 
-export const SUBSCRIPTION_AMOUNT_PAISE = 19900
+export const SUBSCRIPTION_AMOUNT_PAISE = 29900
 
 export function sendJson(res, status, payload) {
   res.statusCode = status

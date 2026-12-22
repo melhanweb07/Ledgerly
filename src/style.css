@@ -64,6 +64,9 @@ a { color: inherit; text-decoration: none; }
 .secure-label { display: flex; align-items: center; gap: 6px; color: #77877b; letter-spacing: 0; font-size: 11px; }
 .auth-form-wrap { width: min(100%, 390px); margin: auto; padding: 56px 0 64px; }
 .form-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 25px; border: 1px solid #e8eee8; border-radius: 13px; color: #268259; background: #f3f8f4; }
+.auth-form-logo { overflow: hidden; border: 0; background: transparent; }
+.auth-form-logo img { width: 100%; height: 100%; object-fit: contain; }
+.brand-mark img { width: 100%; height: 100%; object-fit: contain; }
 .auth-form-wrap .eyebrow, .setup-card .eyebrow { margin-bottom: 9px; }
 .auth-form-wrap h2, .setup-card h1 { margin: 0; color: #252a25; font: 700 27px Manrope,sans-serif; letter-spacing: -.9px; }
 .form-subtitle { margin: 9px 0 26px; color: #828a83; font-size: 13px; line-height: 1.65; }
@@ -483,6 +486,7 @@ a { color: inherit; text-decoration: none; }
 .shop-order-qr-copy p { margin: 0; color: #737d74; font-size: 9px; line-height: 1.6; }
 .shop-order-qr-panel { display: grid; justify-items: center; gap: 10px; padding: 12px; border: 1px solid #e8eee8; border-radius: 12px; background: linear-gradient(145deg, #f8fbf8, #fff); box-shadow: 0 8px 24px #263e2b0a; }
 .shop-order-qr { display: grid; justify-items: center; gap: 7px; padding: 10px; border: 1px solid #edf0ec; border-radius: 9px; background: #fff; }
+.shop-order-qr strong { max-width: 220px; color: #263b2d; font: 800 10px Manrope,sans-serif; text-align: center; overflow-wrap: anywhere; }
 .shop-order-qr span { color: #78907c; font-size: 8px; font-weight: 700; }
 .shop-order-qr-unavailable { max-width: 220px; padding: 18px; border-radius: 9px; color: #7f887f; background: #f6f8f5; font-size: 9px; line-height: 1.6; text-align: center; }
 .shop-order-qr-downloads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; min-width: 220px; }
@@ -689,7 +693,11 @@ a { color: inherit; text-decoration: none; }
 .subscription-price strong { color: #35473a; font: 800 34px Manrope,sans-serif; }
 .subscription-description,.subscription-expiry,.subscription-owner-note { margin: 0; color: #788279; font-size: 10px; line-height: 1.6; }
 .subscription-expiry strong { color: #4a574c; }
+.subscription-countdown { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid #e6eee6; border-radius: 9px; color: #718075; background: #f7faf6; font-size: 9px; }
+.subscription-countdown strong { color: #28774f; font: 800 15px Manrope,sans-serif; white-space: nowrap; }
+.subscription-countdown strong small { margin-left: 2px; color: #839087; font: 600 8px Manrope,sans-serif; }
 .subscription-pay-button { justify-content: center; min-height: 42px; }
+.subscription-pay-button.subscription-renewal-locked { opacity: .48; cursor: not-allowed; filter: grayscale(.2); box-shadow: none; }
 .subscription-owner-note { padding: 11px; border-radius: 8px; background: #f6f8f5; }
 .subscription-note { display: flex; align-items: flex-start; gap: 8px; padding-top: 12px; border-top: 1px solid #edf0ec; color: #879087; font-size: 9px; line-height: 1.6; }
 .subscription-note svg { flex: 0 0 auto; color: #67856e; }

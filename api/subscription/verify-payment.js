@@ -6,7 +6,6 @@ import {
   getServerConfig,
   razorpayAuthorization,
   sendJson,
-  SUBSCRIPTION_AMOUNT_PAISE,
 } from '../_lib/subscription.js'
 
 function isValidRazorpaySignature(orderId, paymentId, signature, secret) {
@@ -29,14 +28,14 @@ async function getRazorpayPayment(paymentId, config) {
   return response.json()
 }
 
-async function captureAuthorizedPayment(paymentId, config) {
+async function captureAuthorizedPayment(paymentId, amountPaise, config) {
   const response = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/capture`, {
     method: 'POST',
     headers: {
       Authorization: razorpayAuthorization(config),
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ amount: SUBSCRIPTION_AMOUNT_PAISE, currency: 'INR' }),
+    body: JSON.stringify({ amount: amountPaise, currency: 'INR' }),
   })
   if (!response.ok) {
     console.error('Razorpay payment capture failed:', response.status)
@@ -76,7 +75,7 @@ export default async function handler(req, res) {
       .eq('provider_order_id', orderId)
       .maybeSingle()
     if (orderError) throw orderError
-    if (!subscriptionOrder || subscriptionOrder.amount_paise !== SUBSCRIPTION_AMOUNT_PAISE) {
+    if (!subscriptionOrder || !Number.isInteger(subscriptionOrder.amount_paise) || subscriptionOrder.amount_paise < 100) {
       return sendJson(res, 404, { error: 'Subscription payment order not found.' })
     }
     if (!isValidRazorpaySignature(orderId, paymentId, signature, config.razorpayKeySecret)) {
@@ -90,11 +89,11 @@ export default async function handler(req, res) {
     }
 
     let payment = await getRazorpayPayment(paymentId, config)
-    if (payment.order_id !== orderId || payment.amount !== SUBSCRIPTION_AMOUNT_PAISE || payment.currency !== 'INR') {
+    if (payment.order_id !== orderId || payment.amount !== subscriptionOrder.amount_paise || payment.currency !== 'INR') {
       return sendJson(res, 400, { error: 'Razorpay payment details do not match this subscription order.' })
     }
     if (payment.status === 'authorized') {
-      payment = await captureAuthorizedPayment(paymentId, config)
+      payment = await captureAuthorizedPayment(paymentId, subscriptionOrder.amount_paise, config)
     }
     if (payment.status !== 'captured' || payment.captured !== true) {
       return sendJson(res, 409, { error: 'Razorpay has not confirmed the captured payment yet. Please try verification again shortly.' })

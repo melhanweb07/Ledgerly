@@ -169,7 +169,7 @@ function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   return (
     <main className="auth-page">
       <section className="auth-story">
-        <Link className="brand brand-light" to="/login"><span className="brand-mark"><Store size={19} /></span> NammaDukaan</Link>
+        <Link className="brand brand-light" to="/login"><span className="brand-mark"><img src="/pwa-icon-192.png" alt="" /></span> NammaDukaan</Link>
         <div className="story-content">
           <div className="eyebrow"><Sparkles size={14} /> BILLING, MADE SIMPLE</div>
           <h1>Make every sale<br /><em>feel effortless.</em></h1>
@@ -182,7 +182,7 @@ function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
       <section className="auth-panel">
         <div className="auth-topline"><span>YOUR BUSINESS, IN GOOD HANDS</span><span className="secure-label"><LockKeyhole size={13} /> Secure access</span></div>
         <div className="auth-form-wrap">
-          <div className="form-icon"><Store size={21} /></div>
+          <div className="form-icon auth-form-logo"><img src="/pwa-icon-192.png" alt="" /></div>
           <p className="eyebrow muted">{isSignup ? 'GET STARTED' : 'WELCOME BACK'}</p>
           <h2>{isSignup ? 'Create your account' : 'Sign in to NammaDukaan'}</h2>
           <p className="form-subtitle">{isSignup ? 'Start with your email. Your workspace comes next.' : 'Your business is ready when you are.'}</p>
