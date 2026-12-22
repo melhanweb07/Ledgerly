@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowDownLeft, ArrowRight, BarChart3, Bell, Boxes, Building2, Check, ChevronDown,
+  ArrowDownLeft, ArrowRight, BarChart3, Bell, Boxes, Building2, CalendarDays, Check, ChevronDown,
   CircleHelp, ClipboardList, CreditCard, FileText, LayoutDashboard, LockKeyhole, LogOut, Menu,
-  Settings2, ShieldCheck, ShoppingBag, Sparkles, Store, Users,
+  PackageX, Settings2, ShieldCheck, ShoppingBag, Sparkles, Store, TrendingUp, Users,
   X,
 } from 'lucide-react'
 import { useAuth } from './auth/AuthProvider'
@@ -12,6 +12,7 @@ import { localeForLanguage, useLanguage, type AppLanguage } from './i18n/Languag
 import BillingPage from './components/BillingPage'
 import PublicShopPage from './components/PublicShopPage'
 import { PwaInstallButton } from './components/PwaControls'
+const DashboardCharts = lazy(() => import('./components/DashboardCharts'))
 import SubscriptionPage from './components/SubscriptionPage'
 import SuperAdminPage from './components/SuperAdminPage'
 import LegalPages, { isLegalPagePath, LEGAL_PRIVACY_VERSION, LEGAL_TERMS_VERSION } from './components/LegalPages'
@@ -363,45 +364,201 @@ function pageTitle(path: string) {
   return current?.label ?? (path === '/setup' ? 'Setup' : 'Overview')
 }
 
+type DashboardPeriod = 'today' | 'week' | 'month' | 'year'
+type DashboardInvoice = {
+  id: string
+  invoice_number: string
+  customer_name: string | null
+  grand_total: number | string
+  created_at: string
+  status: string
+}
+type DashboardTrendPoint = { label: string; sales: number; invoices: number }
+type DashboardStatusPoint = { status: string; label: string; count: number }
+type DashboardRecentInvoice = Pick<DashboardInvoice, 'id' | 'invoice_number' | 'customer_name' | 'grand_total' | 'created_at'>
+
+function dashboardRange(period: DashboardPeriod, now: Date) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const start = period === 'today'
+    ? today
+    : period === 'week'
+      ? new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6)
+      : period === 'month'
+        ? new Date(today.getFullYear(), today.getMonth(), 1)
+        : new Date(today.getFullYear(), 0, 1)
+  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+  return { start, end, today }
+}
+
+function dashboardTrend(
+  period: DashboardPeriod,
+  invoices: DashboardInvoice[],
+  start: Date,
+  today: Date,
+  locale: string,
+): DashboardTrendPoint[] {
+  const count = period === 'today' ? 1 : period === 'week' ? 7 : period === 'month' ? today.getDate() : today.getMonth() + 1
+  const points = Array.from({ length: count }, (_, index) => {
+    const date = period === 'year'
+      ? new Date(today.getFullYear(), index, 1)
+      : new Date(start.getFullYear(), start.getMonth(), start.getDate() + index)
+    return {
+      label: period === 'today'
+        ? new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(date)
+        : period === 'week'
+        ? new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(date)
+        : period === 'month'
+          ? String(date.getDate())
+          : new Intl.DateTimeFormat(locale, { month: 'short' }).format(date),
+      sales: 0,
+      invoices: 0,
+    }
+  })
+
+  for (const invoice of invoices) {
+    const date = new Date(invoice.created_at)
+    const index = period === 'today'
+      ? 0
+      : period === 'year'
+        ? date.getMonth()
+        : period === 'month'
+          ? date.getDate() - 1
+          : Math.floor((new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() - start.getTime()) / 86_400_000)
+    const point = points[index]
+    if (!point) continue
+    point.invoices += 1
+    if (invoice.status === 'paid') point.sales += Number(invoice.grand_total)
+  }
+  return points
+}
+
 function Dashboard({ businessId, businessName, displayName }: { businessId: string; businessName: string; displayName: string }) {
   const navigate = useNavigate()
   const { language, t } = useLanguage()
-  const [metrics, setMetrics] = useState({ sales: 0, bills: 0, products: 0 })
-  const [recent, setRecent] = useState<Array<{ id: string; invoice_number: string; customer_name: string | null; grand_total: number; created_at: string }>>([])
+  const [period, setPeriod] = useState<DashboardPeriod>('week')
+  const [loading, setLoading] = useState(true)
+  const [dashboardError, setDashboardError] = useState('')
+  const [metrics, setMetrics] = useState({
+    todaySales: 0, todayInvoices: 0, totalInvoices: 0, customers: 0, activeProducts: 0,
+    disabledProducts: 0, periodSales: 0, periodInvoices: 0,
+  })
+  const [trend, setTrend] = useState<DashboardTrendPoint[]>([])
+  const [statusMix, setStatusMix] = useState<DashboardStatusPoint[]>([])
+  const [recent, setRecent] = useState<DashboardRecentInvoice[]>([])
 
   useEffect(() => {
-    if (!supabase || !businessId) return
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    void Promise.all([
-      supabase.from('invoices').select('grand_total,created_at').eq('business_id', businessId).gte('created_at', today.toISOString()),
-      supabase.from('invoices').select('id,invoice_number,customer_name,grand_total,created_at').eq('business_id', businessId).order('created_at', { ascending: false }).limit(5),
-      supabase.from('products').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('is_active', true),
-    ]).then(([todayResult, recentResult, productResult]) => {
-      if (!todayResult.error) {
-        const todayInvoices = todayResult.data ?? []
-        setMetrics((current) => ({
-          ...current,
-          sales: todayInvoices.reduce((sum, row) => sum + Number(row.grand_total), 0),
-          bills: todayInvoices.length,
-        }))
+    let active = true
+    const client = supabase
+    if (!client || !businessId) {
+      setLoading(false)
+      setDashboardError(t('Supabase is not configured.'))
+      return () => { active = false }
+    }
+
+    setLoading(true)
+    setDashboardError('')
+    const now = new Date()
+    const { start, end, today } = dashboardRange(period, now)
+    const loadPeriodInvoices = async () => {
+      const invoices: DashboardInvoice[] = []
+      for (let offset = 0; ; offset += 1000) {
+        const result = await client.from('invoices')
+          .select('id,invoice_number,customer_name,grand_total,created_at,status')
+          .eq('business_id', businessId)
+          .gte('created_at', start.toISOString())
+          .lt('created_at', end.toISOString())
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(offset, offset + 999)
+        if (result.error) throw new Error(result.error.message)
+        invoices.push(...((result.data ?? []) as DashboardInvoice[]))
+        if ((result.data ?? []).length < 1000) break
       }
-      if (!recentResult.error) setRecent((recentResult.data ?? []) as typeof recent)
-      if (!productResult.error) setMetrics((current) => ({ ...current, products: productResult.count ?? 0 }))
+      return invoices
+    }
+
+    void Promise.all([
+      client.from('invoices').select('id', { count: 'exact', head: true }).eq('business_id', businessId),
+      client.from('customers').select('id', { count: 'exact', head: true }).eq('business_id', businessId),
+      client.from('products').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('is_active', true),
+      client.from('products').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('is_active', false),
+      client.from('invoices').select('id,invoice_number,customer_name,grand_total,created_at')
+        .eq('business_id', businessId).order('created_at', { ascending: false }).limit(5),
+      loadPeriodInvoices(),
+    ]).then(([invoiceCountResult, customerResult, activeProductsResult, disabledProductsResult, recentResult, periodInvoices]) => {
+      if (!active) return
+      const failedResult = [invoiceCountResult, customerResult, activeProductsResult, disabledProductsResult, recentResult]
+        .find((result) => result.error)
+      if (failedResult?.error) throw new Error(failedResult.error.message)
+
+      const invoices = periodInvoices as DashboardInvoice[]
+      const paidInvoices = invoices.filter((invoice) => invoice.status === 'paid')
+      const todayKey = today.toDateString()
+      const todayInvoices = invoices.filter((invoice) => new Date(invoice.created_at).toDateString() === todayKey)
+      const todaySales = todayInvoices
+        .filter((invoice) => invoice.status === 'paid')
+        .reduce((sum, invoice) => sum + Number(invoice.grand_total), 0)
+      const statusCounts = new Map<string, number>()
+      for (const invoice of invoices) statusCounts.set(invoice.status, (statusCounts.get(invoice.status) ?? 0) + 1)
+      const statusLabels: Record<string, string> = {
+        paid: t('Paid'),
+        pending: t('Pending'),
+        partially_refunded: t('Partially refunded'),
+        refunded: t('Refunded'),
+        void: t('Voided'),
+      }
+
+      setMetrics({
+        todaySales,
+        todayInvoices: todayInvoices.length,
+        totalInvoices: invoiceCountResult.count ?? 0,
+        customers: customerResult.count ?? 0,
+        activeProducts: activeProductsResult.count ?? 0,
+        disabledProducts: disabledProductsResult.count ?? 0,
+        periodSales: paidInvoices.reduce((sum, invoice) => sum + Number(invoice.grand_total), 0),
+        periodInvoices: invoices.length,
+      })
+      setTrend(dashboardTrend(period, invoices, start, today, localeForLanguage(language)))
+      setStatusMix([...statusCounts].map(([status, count]) => ({
+        status,
+        label: statusLabels[status] ?? status,
+        count,
+      })))
+      setRecent((recentResult.data ?? []) as DashboardRecentInvoice[])
+    }).catch((loadError: unknown) => {
+      if (active) setDashboardError(loadError instanceof Error ? loadError.message : t('Could not load business overview.'))
+    }).finally(() => {
+      if (active) setLoading(false)
     })
-  }, [businessId])
+
+    return () => { active = false }
+  }, [businessId, language, period, t])
+
+  const currency = (value: number) => new Intl.NumberFormat(localeForLanguage(language), {
+    style: 'currency', currency: 'INR', maximumFractionDigits: 0,
+  }).format(value)
 
   return (
     <div className="dashboard-page">
       <div className="welcome-row"><div><p className="eyebrow muted">{new Intl.DateTimeFormat(localeForLanguage(language), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date()).toUpperCase()}</p><h1>{language === 'hi' ? `${displayName.split(' ')[0]} जी, नमस्ते` : language === 'ta' ? `வணக்கம், ${displayName.split(' ')[0]}` : `${greeting()}, ${displayName.split(' ')[0]}`} <span className="wave">✦</span></h1><p className="welcome-subtitle">{t('Here’s your business at a glance.')}</p></div><button className="button button-primary" onClick={() => navigate('/app/billing')}><ShoppingBag size={17} /> {t('Start a bill')}</button></div>
-      <section className="welcome-banner"><div className="banner-copy"><span className="banner-kicker"><Sparkles size={14} /> {t('YOUR WORKSPACE IS READY')}</span><h2>{businessName}, {t('meet your new favorite way to do business.')}</h2><p>{t('Set up your products and take your first payment. Everything else can grow from here.')}</p><button className="banner-link" onClick={() => navigate('/app/products')}>{t('Add your first product')} <ArrowRight size={15} /></button></div><div className="banner-art" aria-hidden="true"><div className="art-circle circle-back" /><div className="art-circle circle-front"><ShoppingBag size={42} /></div><div className="art-chip chip-one"><Check size={14} /> {t('Ready to go')}</div><div className="art-chip chip-two"><CreditCard size={16} /> {t('One simple bill')}</div><div className="art-sparkle sparkle-one">✳</div><div className="art-sparkle sparkle-two">✦</div></div></section>
-      <div className="section-heading"><div><h2>{t('Your overview')}</h2><p>{t('Once you make a sale, your business insights will show up here.')}</p></div><button className="date-filter">{t('Today')} <ChevronDown size={15} /></button></div>
-      <section className="metric-grid" aria-label="Business metrics">
-        <MetricCard label={t('Today’s sales')} value={new Intl.NumberFormat(localeForLanguage(language), { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(metrics.sales)} icon={<ArrowDownLeft size={17} />} detail={metrics.sales ? t('Recorded today') : t('Sales will appear here')} />
-        <MetricCard label={t('Bills created')} value={String(metrics.bills)} icon={<FileText size={17} />} detail={metrics.bills ? t('Created today') : t('Ready for your first bill')} />
-        <MetricCard label={t('Products')} value={String(metrics.products)} icon={<Boxes size={17} />} detail={metrics.products ? t('Active catalog items') : t('Add products to get started')} />
+      <div className="dashboard-overview-heading">
+        <div><h2>{t('Your overview')}</h2><p>{businessName} · {t('Business performance and catalog health at a glance.')}</p></div>
+        <label className="dashboard-period-filter"><CalendarDays size={15} /><span className="sr-only">{t('Sales report period')}</span><select value={period} onChange={(event) => setPeriod(event.target.value as DashboardPeriod)}><option value="today">{t('Today')}</option><option value="week">{t('Last 7 days')}</option><option value="month">{t('This month')}</option><option value="year">{t('This year')}</option></select><ChevronDown size={14} /></label>
+      </div>
+      {dashboardError && <div className="form-message form-error" role="alert">{dashboardError}</div>}
+      <section className="dashboard-metric-grid" aria-label={t('Business metrics')}>
+        <MetricCard label={t('Today’s sales')} value={loading ? '—' : currency(metrics.todaySales)} icon={<ArrowDownLeft size={17} />} detail={t('Paid invoices created today')} />
+        <MetricCard label={t('Invoices created today')} value={loading ? '—' : String(metrics.todayInvoices)} icon={<FileText size={17} />} detail={t('All invoice statuses')} />
+        <MetricCard label={t('Invoices created')} value={loading ? '—' : String(metrics.totalInvoices)} icon={<FileText size={17} />} detail={t('All-time invoice count')} />
+        <MetricCard label={t('Customers')} value={loading ? '—' : String(metrics.customers)} icon={<Users size={17} />} detail={t('Registered customers')} />
+        <MetricCard label={t('Products available')} value={loading ? '—' : String(metrics.activeProducts)} icon={<Boxes size={17} />} detail={t('Active products in catalog')} />
+        <MetricCard label={t('Products disabled')} value={loading ? '—' : String(metrics.disabledProducts)} icon={<PackageX size={17} />} detail={t('Hidden from ordering and billing')} />
+        <MetricCard label={t('Sales in selected period')} value={loading ? '—' : currency(metrics.periodSales)} icon={<TrendingUp size={17} />} detail={`${metrics.periodInvoices} ${t('invoices in selected period')}`} />
       </section>
-      <section className="activity-card"><div className="activity-header"><div><h2>{t('Recent activity')}</h2><p>{t('Your latest business transactions will appear here.')}</p></div><button className="text-button" onClick={() => navigate('/app/transactions')}>{t('View all')} <ArrowRight size={14} /></button></div>{recent.length === 0 ? <div className="empty-activity"><span className="empty-icon"><FileText size={22} /></span><strong>{t('It’s a fresh start.')}</strong><span>{t('When you create your first bill, you’ll find it here.')}</span><button onClick={() => navigate('/app/billing')}>{t('Create your first bill')} <ArrowRight size={14} /></button></div> : <div className="recent-list">{recent.map((invoice) => <button key={invoice.id} onClick={() => navigate('/app/transactions')}><span className="recent-icon"><FileText size={15} /></span><span><strong>{invoice.invoice_number}</strong><small>{invoice.customer_name || t('Walk-in customer')} · {new Date(invoice.created_at).toLocaleTimeString(localeForLanguage(language), { hour: '2-digit', minute: '2-digit' })}</small></span><b>{new Intl.NumberFormat(localeForLanguage(language), { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(invoice.grand_total)}</b></button>)}</div>}</section>
+      <Suspense fallback={<div className="dashboard-chart-loading">{t('Loading reports…')}</div>}>
+        <DashboardCharts loading={loading} trend={trend} statusMix={statusMix} periodInvoices={metrics.periodInvoices} periodSales={metrics.periodSales} language={language} t={t} currency={currency} />
+      </Suspense>
+      <section className="activity-card"><div className="activity-header"><div><h2>{t('Recent activity')}</h2><p>{t('Your latest business transactions will appear here.')}</p></div><button className="text-button" onClick={() => navigate('/app/transactions')}>{t('View all')} <ArrowRight size={14} /></button></div>{recent.length === 0 ? <div className="empty-activity"><span className="empty-icon"><FileText size={22} /></span><strong>{t('It’s a fresh start.')}</strong><span>{t('When you create your first bill, you’ll find it here.')}</span><button onClick={() => navigate('/app/billing')}>{t('Create your first bill')} <ArrowRight size={14} /></button></div> : <div className="recent-list">{recent.map((invoice) => <button key={invoice.id} onClick={() => navigate('/app/transactions')}><span className="recent-icon"><FileText size={15} /></span><span><strong>{invoice.invoice_number}</strong><small>{invoice.customer_name || t('Walk-in customer')} · {new Date(invoice.created_at).toLocaleTimeString(localeForLanguage(language), { hour: '2-digit', minute: '2-digit' })}</small></span><b>{currency(Number(invoice.grand_total))}</b></button>)}</div>}</section>
       <footer className="dashboard-footer"><div className="footer-credit"><span className="footer-credit-brand"><img src="/minah%20tech%20web%20logo.png" alt="MINAH TECH" /><span>Developed by <strong>MINAH TECH</strong></span></span><PwaInstallButton /></div><span>{t('Made for the way you work.')}</span><span><ShieldCheck size={14} /> {t('Your data is securely separated by business')}</span></footer>
     </div>
   )

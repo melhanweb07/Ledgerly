@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { supabase } from '../lib/supabase'
-import { downloadInvoicePdf, type InvoiceLine, type InvoicePdfData } from '../lib/invoicePdf'
+import { createInvoicePdfBlob, downloadInvoicePdf, type InvoiceLine, type InvoicePdfData } from '../lib/invoicePdf'
 import { DEFAULT_INVOICE_DESIGN, parseInvoiceDesign, type InvoiceDesign } from '../lib/invoiceDesign'
 import { localeForLanguage, useLanguage } from '../i18n/LanguageContext'
 
@@ -331,6 +331,9 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
   const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod | ''>('')
   const [paymentReference, setPaymentReference] = useState('')
   const [shareMessage, setShareMessage] = useState('')
+  const [preparedOrderShare, setPreparedOrderShare] = useState<{
+    orderId: string; blob: Blob; filename: string; title: string; text: string
+  } | null>(null)
 
   async function load() {
     if (!supabase) {
@@ -449,7 +452,7 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
     if (data) downloadInvoicePdf(data)
   }
 
-  async function shareOrderInvoice(order: ShopOrder) {
+  async function prepareOrderInvoiceForShare(order: ShopOrder) {
     const phoneDigits = order.customer_phone.replace(/\D/g, '')
     const whatsappPhone = phoneDigits.length === 10
       ? `91${phoneDigits}`
@@ -463,34 +466,75 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
       return
     }
 
-    const whatsappWindow = window.open('about:blank', '_blank')
-    if (!whatsappWindow) {
-      setShareMessage('Allow pop-ups to open the customer’s WhatsApp conversation.')
-      return
-    }
-    whatsappWindow.opener = null
     setBusyOrderId(order.id)
     setError('')
     setShareMessage('')
     try {
       const data = order.invoice_id ? await getInvoicePdfData(order.invoice_id) : null
-      if (!data) {
-        whatsappWindow.close()
-        return
-      }
+      if (!data) return
 
       const message = `Invoice ${data.invoiceNumber} from ${data.business.name || businessName}\nTotal: ${money(data.total, language)}\nPayment status: ${data.paymentStatus}`
-      const whatsappUrl = new URL(`https://wa.me/${whatsappPhone}`)
-      whatsappUrl.searchParams.set('text', message)
-      whatsappWindow.location.href = whatsappUrl.toString()
-      downloadInvoicePdf(data)
-      setShareMessage('The customer’s WhatsApp conversation is open with the invoice details drafted. The PDF was downloaded; attach it in WhatsApp before sending.')
-    } catch (shareError) {
-      whatsappWindow.close()
-      setError(shareError instanceof Error ? `Could not prepare the invoice: ${shareError.message}` : 'Could not prepare the invoice for WhatsApp.')
+      const filename = `invoice-${data.invoiceNumber.replace(/[^a-zA-Z0-9_-]/g, '-')}.pdf`
+      setPreparedOrderShare({
+        orderId: order.id,
+        blob: createInvoicePdfBlob(data),
+        filename,
+        title: `Invoice ${data.invoiceNumber}`,
+        text: message,
+      })
+      setShareMessage('PDF ready. Tap Share PDF to WhatsApp, then choose WhatsApp and the customer.')
+    } catch (prepareError) {
+      setError(prepareError instanceof Error ? `Could not prepare the invoice: ${prepareError.message}` : 'Could not prepare the invoice for WhatsApp.')
     } finally {
       setBusyOrderId(null)
     }
+  }
+
+  async function sharePreparedOrderInvoice(order: ShopOrder) {
+    const prepared = preparedOrderShare
+    if (!prepared || prepared.orderId !== order.id) return
+    if (typeof File !== 'undefined') {
+      const file = new File([prepared.blob], prepared.filename, { type: 'application/pdf' })
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        setBusyOrderId(order.id)
+        try {
+          await navigator.share({ files: [file], title: prepared.title, text: prepared.text })
+          setShareMessage('Choose WhatsApp in the share sheet, then select the customer to send the attached PDF.')
+        } catch (shareError) {
+          if (shareError instanceof DOMException && shareError.name === 'AbortError') {
+            setShareMessage('PDF sharing was cancelled.')
+          } else {
+            setError(shareError instanceof Error ? `Could not share the invoice: ${shareError.message}` : 'Could not share the invoice PDF.')
+          }
+        } finally {
+          setBusyOrderId(null)
+        }
+        return
+      }
+    }
+
+    const phoneDigits = order.customer_phone.replace(/\D/g, '')
+    const whatsappPhone = phoneDigits.length === 10
+      ? `91${phoneDigits}`
+      : phoneDigits.length === 11 && phoneDigits.startsWith('0')
+        ? `91${phoneDigits.slice(1)}`
+        : phoneDigits.length >= 11 && phoneDigits.length <= 15
+          ? phoneDigits
+          : ''
+    if (!whatsappPhone) {
+      setShareMessage('This order does not have a valid customer mobile number for WhatsApp.')
+      return
+    }
+    const whatsappUrl = new URL(`https://wa.me/${whatsappPhone}`)
+    whatsappUrl.searchParams.set('text', prepared.text)
+    window.open(whatsappUrl.toString(), '_blank', 'noopener,noreferrer')
+    const downloadUrl = URL.createObjectURL(prepared.blob)
+    const link = document.createElement('a')
+    link.href = downloadUrl
+    link.download = prepared.filename
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000)
+    setShareMessage('This browser cannot share PDF files directly. The customer’s WhatsApp conversation is open and the PDF was downloaded for manual attachment.')
   }
 
   async function createInvoice(order: ShopOrder) {
@@ -547,7 +591,7 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
           <footer className="customer-order-actions">
             {order.status === 'pending' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Decline order')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'accepted')}><Check size={14} /> {t('Accept order')}</button></>}
             {order.status === 'accepted' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Cancel order')}</button><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void createInvoice(order)}><Check size={14} /> {busyOrderId === order.id ? t('Preparing…') : t('Create invoice')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button></>}
-            {order.status === 'invoiced' && order.invoice_id && <><button className="button button-secondary" onClick={() => void downloadInvoice(order.invoice_id!)}><Download size={14} /> {t('Download invoice')}</button><button className="button button-whatsapp" disabled={busyOrderId === order.id} onClick={() => void shareOrderInvoice(order)}><MessageCircle size={14} /> {t('WhatsApp')}</button>{!order.invoicePaid && <button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button>}</>}
+            {order.status === 'invoiced' && order.invoice_id && <><button className="button button-secondary" onClick={() => void downloadInvoice(order.invoice_id!)}><Download size={14} /> {t('Download invoice')}</button><button className="button button-whatsapp" disabled={busyOrderId === order.id} onClick={() => preparedOrderShare?.orderId === order.id ? void sharePreparedOrderInvoice(order) : void prepareOrderInvoiceForShare(order)}><MessageCircle size={14} /> {busyOrderId === order.id ? t(preparedOrderShare?.orderId === order.id ? 'Sharing…' : 'Preparing…') : t(preparedOrderShare?.orderId === order.id ? 'Share PDF to WhatsApp' : 'WhatsApp')}</button>{!order.invoicePaid && <button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button>}</>}
           </footer>
         </article>
       ))}</div>
