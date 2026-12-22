@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CreditCard, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Clock3, CreditCard, RefreshCw, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../i18n/LanguageContext'
 import { supabase } from '../lib/supabase'
@@ -198,8 +198,13 @@ export default function SubscriptionPage({ businessId, businessName, role }: Pro
       <p className="subscription-description">{t('Renewals are manual. No automatic charge is made.')}</p>
       {expiresAt && <p className="subscription-expiry">{active ? t('Your plan expires on') : t('Your plan expired on')} <strong>{new Intl.DateTimeFormat(dateLocale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(expiresAt))}</strong></p>}
       {active && <div className="subscription-countdown" role="timer" aria-label={`${countdownDays} days, ${countdownHours} hours, ${countdownMinutes} minutes, ${countdownRemainingSeconds} seconds remaining`}>
-        <span>{t('Time remaining')}</span>
-        <strong>{countdownDays}<small>{t('Countdown day unit')}</small> {String(countdownHours).padStart(2, '0')}<small>{t('Countdown hour unit')}</small> {String(countdownMinutes).padStart(2, '0')}<small>{t('Countdown minute unit')}</small> {String(countdownRemainingSeconds).padStart(2, '0')}<small>{t('Countdown second unit')}</small></strong>
+        <div className="subscription-countdown-heading"><span><Clock3 size={16} /></span><strong>{t('Time remaining')}</strong></div>
+        <div className="subscription-countdown-grid">
+          <div><strong>{String(countdownDays).padStart(2, '0')}</strong><span>{t('Days')}</span></div>
+          <div><strong>{String(countdownHours).padStart(2, '0')}</strong><span>{t('Hours')}</span></div>
+          <div><strong>{String(countdownMinutes).padStart(2, '0')}</strong><span>{t('Minutes')}</span></div>
+          <div><strong>{String(countdownRemainingSeconds).padStart(2, '0')}</strong><span>{t('Seconds')}</span></div>
+        </div>
       </div>}
       {role === 'owner'
         ? <button className={`button button-primary subscription-pay-button${active ? ' subscription-renewal-locked' : ''}`} onClick={() => void startPayment()} disabled={loading || busy || active}>{busy ? t('Opening secure checkout…') : active ? t('Renew for ₹299') : expiresAt ? t('Renew for ₹299') : t('Pay ₹299 and start billing')} {!busy && <CreditCard size={15} />}</button>
