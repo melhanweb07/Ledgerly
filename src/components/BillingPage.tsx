@@ -269,7 +269,6 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
   const [paymentReference, setPaymentReference] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [sharingInvoice, setSharingInvoice] = useState(false)
   const [shareMessage, setShareMessage] = useState('')
   const [completed, setCompleted] = useState<{
     invoiceId: string
@@ -436,10 +435,9 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
     if (data) downloadInvoicePdf(data)
   }
 
-  async function shareInvoiceOnWhatsApp() {
+  function shareInvoiceOnWhatsApp() {
     const data = getInvoicePdfData()
     if (!completed || !data) return
-    setSharingInvoice(true)
     setShareMessage('')
     const phoneDigits = completed.customerPhone?.replace(/\D/g, '') ?? ''
     const whatsappPhone = phoneDigits.length === 10
@@ -449,20 +447,20 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
         : phoneDigits.length >= 11 && phoneDigits.length <= 15
           ? phoneDigits
           : ''
+    if (!whatsappPhone) {
+      setShareMessage('Add a valid customer mobile number to open their WhatsApp conversation.')
+      return
+    }
+
     const paymentStatus = completed.paymentStatus === 'pending' ? 'Pending confirmation' : 'Payment recorded'
     const message = `Invoice ${completed.invoiceNumber} from ${completed.business.name}\nTotal: ${formatCurrency(completed.total, language)}\nPayment status: ${paymentStatus}`
     const filename = `invoice-${completed.invoiceNumber.replace(/[^a-zA-Z0-9_-]/g, '-')}.pdf`
 
     try {
       const blob = createInvoicePdfBlob(data)
-      if (navigator.share && typeof File !== 'undefined') {
-        const file = new File([blob], filename, { type: 'application/pdf' })
-        if (navigator.canShare?.({ files: [file] })) {
-          await navigator.share({ files: [file], title: `Invoice ${completed.invoiceNumber}`, text: message })
-          setShareMessage('Choose WhatsApp in the share menu and confirm sending the invoice.')
-          return
-        }
-      }
+      const whatsappUrl = new URL(`https://wa.me/${whatsappPhone}`)
+      whatsappUrl.searchParams.set('text', message)
+      window.open(whatsappUrl.toString(), '_blank', 'noopener,noreferrer')
 
       const downloadUrl = URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -471,15 +469,9 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
       link.click()
       window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000)
 
-      const whatsappUrl = new URL(`https://wa.me/${whatsappPhone}`)
-      whatsappUrl.searchParams.set('text', message)
-      window.open(whatsappUrl.toString(), '_blank', 'noopener,noreferrer')
-      setShareMessage('WhatsApp opened with a message draft and the PDF was downloaded. Attach the PDF in WhatsApp before sending.')
+      setShareMessage('The customer’s WhatsApp conversation is open with the invoice details drafted. The PDF was downloaded; attach it in WhatsApp before sending.')
     } catch (shareError) {
-      if (shareError instanceof DOMException && shareError.name === 'AbortError') return
       setShareMessage(shareError instanceof Error ? `Could not share the invoice: ${shareError.message}` : 'Could not share the invoice. Download the PDF and attach it in WhatsApp.')
-    } finally {
-      setSharingInvoice(false)
     }
   }
 
@@ -505,10 +497,10 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
             </article>
           </div>
           <div className="invoice-share-info">
-            <p>Share the PDF from your device's share menu, or attach the downloaded PDF in WhatsApp.</p>
+            <p>The WhatsApp button opens the customer’s conversation using the mobile number entered on the bill. Attach the downloaded PDF before sending.</p>
             {shareMessage && <p role="status">{shareMessage}</p>}
           </div>
-          <footer className="checkout-footer invoice-actions"><button className="button button-secondary" onClick={() => window.print()}><Printer size={15} /> {t('Print')}</button><button className="button button-whatsapp" onClick={() => void shareInvoiceOnWhatsApp()} disabled={sharingInvoice}><MessageCircle size={15} /> {sharingInvoice ? t('Sharing…') : t('WhatsApp')}</button><button className="button button-primary" onClick={downloadInvoice}>{t('Download PDF')} <ArrowRight size={15} /></button></footer>
+          <footer className="checkout-footer invoice-actions"><button className="button button-secondary" onClick={() => window.print()}><Printer size={15} /> {t('Print')}</button><button className="button button-whatsapp" onClick={shareInvoiceOnWhatsApp}><MessageCircle size={15} /> {t('WhatsApp')}</button><button className="button button-primary" onClick={downloadInvoice}>{t('Download PDF')} <ArrowRight size={15} /></button></footer>
         </aside>
       </div>
     )

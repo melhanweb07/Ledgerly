@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import {
   ArrowRight, BarChart3, Boxes, Check, Download, Edit3, Eye, EyeOff, Filter,
-  Plus, Printer, Search, ShoppingBag, Tag, Trash2, Users,
+  MessageCircle, Plus, Printer, Search, ShoppingBag, Tag, Trash2, Users,
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { supabase } from '../lib/supabase'
@@ -310,7 +310,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
   )
 }
 
-export function OrdersPage({ businessId }: ModuleProps) {
+export function OrdersPage({ businessId, businessName }: ModuleProps) {
   const { language, t } = useLanguage()
   type OrderItem = {
     id: string; product_name: string; variant_name: string; sku: string | null;
@@ -330,6 +330,7 @@ export function OrdersPage({ businessId }: ModuleProps) {
   const [paymentOrder, setPaymentOrder] = useState<ShopOrder | null>(null)
   const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod | ''>('')
   const [paymentReference, setPaymentReference] = useState('')
+  const [shareMessage, setShareMessage] = useState('')
 
   async function load() {
     if (!supabase) {
@@ -397,8 +398,8 @@ export function OrdersPage({ businessId }: ModuleProps) {
     setBusyOrderId(null)
   }
 
-  async function downloadInvoice(invoiceId: string) {
-    if (!supabase) return
+  async function getInvoicePdfData(invoiceId: string): Promise<InvoicePdfData | null> {
+    if (!supabase) return null
     const [invoiceResult, itemResult, paymentResult] = await Promise.all([
       supabase.from('invoices')
         .select('invoice_number,customer_name,customer_phone,subtotal,discount_total,tax_total,grand_total,status,created_at,business_snapshot,invoice_snapshot')
@@ -418,13 +419,13 @@ export function OrdersPage({ businessId }: ModuleProps) {
     ])
     if (invoiceResult.error || itemResult.error || paymentResult.error) {
       setError(invoiceResult.error?.message ?? itemResult.error?.message ?? paymentResult.error?.message ?? t('Could not load invoice.'))
-      return
+      return null
     }
     const invoice = invoiceResult.data
     const payment = paymentResult.data?.[0]
     const snapshot = invoice.business_snapshot as InvoicePdfData['business']
     const invoiceSnapshot = invoice.invoice_snapshot as { design?: unknown } | null
-    downloadInvoicePdf({
+    return {
       business: snapshot,
       invoiceNumber: invoice.invoice_number,
       date: invoice.created_at,
@@ -440,7 +441,56 @@ export function OrdersPage({ businessId }: ModuleProps) {
       amountReceived: Number(payment?.amount ?? 0),
       change: 0,
       design: parseInvoiceDesign(invoiceSnapshot?.design),
-    })
+    }
+  }
+
+  async function downloadInvoice(invoiceId: string) {
+    const data = await getInvoicePdfData(invoiceId)
+    if (data) downloadInvoicePdf(data)
+  }
+
+  async function shareOrderInvoice(order: ShopOrder) {
+    const phoneDigits = order.customer_phone.replace(/\D/g, '')
+    const whatsappPhone = phoneDigits.length === 10
+      ? `91${phoneDigits}`
+      : phoneDigits.length === 11 && phoneDigits.startsWith('0')
+        ? `91${phoneDigits.slice(1)}`
+        : phoneDigits.length >= 11 && phoneDigits.length <= 15
+          ? phoneDigits
+          : ''
+    if (!whatsappPhone) {
+      setShareMessage('This order does not have a valid customer mobile number for WhatsApp.')
+      return
+    }
+
+    const whatsappWindow = window.open('about:blank', '_blank')
+    if (!whatsappWindow) {
+      setShareMessage('Allow pop-ups to open the customer’s WhatsApp conversation.')
+      return
+    }
+    whatsappWindow.opener = null
+    setBusyOrderId(order.id)
+    setError('')
+    setShareMessage('')
+    try {
+      const data = order.invoice_id ? await getInvoicePdfData(order.invoice_id) : null
+      if (!data) {
+        whatsappWindow.close()
+        return
+      }
+
+      const message = `Invoice ${data.invoiceNumber} from ${data.business.name || businessName}\nTotal: ${money(data.total, language)}\nPayment status: ${data.paymentStatus}`
+      const whatsappUrl = new URL(`https://wa.me/${whatsappPhone}`)
+      whatsappUrl.searchParams.set('text', message)
+      whatsappWindow.location.href = whatsappUrl.toString()
+      downloadInvoicePdf(data)
+      setShareMessage('The customer’s WhatsApp conversation is open with the invoice details drafted. The PDF was downloaded; attach it in WhatsApp before sending.')
+    } catch (shareError) {
+      whatsappWindow.close()
+      setError(shareError instanceof Error ? `Could not prepare the invoice: ${shareError.message}` : 'Could not prepare the invoice for WhatsApp.')
+    } finally {
+      setBusyOrderId(null)
+    }
   }
 
   async function createInvoice(order: ShopOrder) {
@@ -484,6 +534,7 @@ export function OrdersPage({ businessId }: ModuleProps) {
   return <div className="module-page">
     <div className="module-header"><div><p className="eyebrow muted">{t('CUSTOMER ORDERS')}</p><h1>{t('Orders')}</h1><p>{t('Review customer orders and prepare their invoices.')}</p></div><button className="button button-secondary" onClick={() => void load()}><Download size={14} /> {t('Refresh')}</button></div>
     {error && <div className="form-message form-error" role="alert">{error}</div>}
+    {shareMessage && <div className="form-message form-success" role="status">{shareMessage}</div>}
     {loading ? <div className="table-loading">{t('Loading orders…')}</div> : orders.length === 0 ? <div className="table-empty"><ShoppingBag size={24} /><strong>{t('No customer orders yet')}</strong><span>{t('Orders placed through your shop QR code will appear here.')}</span></div> : (
       <div className="customer-orders-list">{orders.map((order) => (
         <article className="customer-order-card" key={order.id}>
@@ -496,7 +547,7 @@ export function OrdersPage({ businessId }: ModuleProps) {
           <footer className="customer-order-actions">
             {order.status === 'pending' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Decline order')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'accepted')}><Check size={14} /> {t('Accept order')}</button></>}
             {order.status === 'accepted' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Cancel order')}</button><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void createInvoice(order)}><Check size={14} /> {busyOrderId === order.id ? t('Preparing…') : t('Create invoice')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button></>}
-            {order.status === 'invoiced' && order.invoice_id && <><button className="button button-secondary" onClick={() => void downloadInvoice(order.invoice_id!)}><Download size={14} /> {t('Download invoice')}</button>{!order.invoicePaid && <button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button>}</>}
+            {order.status === 'invoiced' && order.invoice_id && <><button className="button button-secondary" onClick={() => void downloadInvoice(order.invoice_id!)}><Download size={14} /> {t('Download invoice')}</button><button className="button button-whatsapp" disabled={busyOrderId === order.id} onClick={() => void shareOrderInvoice(order)}><MessageCircle size={14} /> {t('WhatsApp')}</button>{!order.invoicePaid && <button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button>}</>}
           </footer>
         </article>
       ))}</div>
