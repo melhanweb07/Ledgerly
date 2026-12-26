@@ -9,6 +9,7 @@ import {
 import { useAuth } from './auth/AuthProvider'
 import { supabase, supabaseConfigured } from './lib/supabase'
 import { localeForLanguage, useLanguage, type AppLanguage } from './i18n/LanguageContext'
+import LandingPage from './components/LandingPage'
 import BillingPage from './components/BillingPage'
 import PublicShopPage from './components/PublicShopPage'
 import { PwaInstallButton } from './components/PwaControls'
@@ -66,11 +67,13 @@ function App() {
   if (loading) return <LoadingScreen />
   if (isLegalPagePath(location.pathname)) return <LegalPages />
 
+  if (user && location.pathname === '/') return <Navigate to="/app" replace />
+  const isLandingRoute = location.pathname === '/' || location.pathname === '/home'
   const isPublicRoute = location.pathname === '/login' || location.pathname === '/signup'
   const isPublicShopRoute = location.pathname.startsWith('/shop/')
-  if (!user && !isPublicRoute && !isPublicShopRoute) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (!user && !isLandingRoute && !isPublicRoute && !isPublicShopRoute) return <Navigate to="/login" replace state={{ from: location.pathname }} />
   if (user && isPublicRoute) return <Navigate to="/app" replace />
-  if (!user) return <Routes><Route path="/signup" element={<AuthPage mode="signup" />} /><Route path="/shop/:businessId" element={<PublicShopPage />} /><Route path="*" element={<AuthPage mode="login" />} /></Routes>
+  if (!user) return <Routes><Route path="/" element={<LandingPage />} /><Route path="/home" element={<LandingPage />} /><Route path="/login" element={<AuthPage mode="login" />} /><Route path="/signup" element={<AuthPage mode="signup" />} /><Route path="/shop/:businessId" element={<PublicShopPage />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>
   if (workspaceLoading) return <LoadingScreen />
   if (workspaceError) return <ErrorScreen title="Could not load your workspace" message={workspaceError} />
   if (!member && location.pathname !== '/setup' && location.pathname !== '/super-admin' && !isPublicShopRoute) return <Navigate to="/setup" replace />
@@ -78,6 +81,7 @@ function App() {
 
   return (
     <Routes>
+      <Route path="/home" element={<LandingPage />} />
       <Route path="/setup" element={<SetupPage onCreated={() => window.location.assign('/app')} />} />
       <Route path="/super-admin" element={<SuperAdminPage />} />
       <Route path="/shop/:businessId" element={<PublicShopPage />} />
