@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import {
-  ArrowLeft, ArrowRight, Banknote, Check, ChevronDown, Minus, PackageSearch,
+  ArrowLeft, ArrowRight, Banknote, Check, ChevronDown, FileText, Minus, PackageSearch,
   MessageCircle, Plus, Printer, Search, ShoppingBag, Smartphone, Trash2, WalletCards, X,
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
@@ -271,6 +271,7 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
   const [error, setError] = useState('')
   const [sharingInvoice, setSharingInvoice] = useState(false)
   const [shareMessage, setShareMessage] = useState('')
+  const [invoiceGenerated, setInvoiceGenerated] = useState(false)
   const [completed, setCompleted] = useState<{
     invoiceId: string
     invoiceNumber: string
@@ -493,6 +494,26 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
   }
 
   if (completed) {
+    if (!invoiceGenerated) {
+      return (
+        <div className="drawer-layer invoice-layer" role="dialog" aria-modal="true" aria-label={t('Sale completed')}>
+          <button className="drawer-backdrop" onClick={onClose} aria-label={t('Close sale summary')} />
+          <aside className="checkout-drawer sale-complete-drawer">
+            <header className="drawer-header"><div><p className="eyebrow muted">{t('SALE RECORDED')}</p><h2>{t('Sale completed')}</h2></div><button className="icon-button" onClick={onClose} aria-label={t('Close sale summary')}><X size={18} /></button></header>
+            <div className="sale-complete-content">
+              <span className="sale-complete-icon"><Check size={25} /></span>
+              <h3>{t('Sale recorded successfully')}</h3>
+              <p>{t('Your sale and payment have been saved. Generate an invoice only if the customer needs one.')}</p>
+              <div className="sale-complete-total"><span>{t('Total payable')}</span><strong>{formatCurrency(completed.total, language)}</strong></div>
+              <div className="sale-complete-meta"><span>{t('Payment method')}</span><strong>{completed.paymentMethod.replace('_', ' ').toUpperCase()}</strong></div>
+              <div className="sale-complete-meta"><span>{t('Payment status')}</span><strong>{completed.paymentStatus === 'pending' ? t('Pending') : t('Paid')}</strong></div>
+              <button className="button button-primary sale-generate-invoice" onClick={() => setInvoiceGenerated(true)}><FileText size={16} /> {t('Generate invoice')}</button>
+              <button className="button button-secondary sale-done-button" onClick={onClose}>{t('Done')}</button>
+            </div>
+          </aside>
+        </div>
+      )
+    }
     const design = parseInvoiceDesign(completed.design)
     const invoiceStyle = {
       '--invoice-primary': design.primaryColor,
