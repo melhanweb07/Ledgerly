@@ -326,7 +326,7 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
   }
   type ShopOrder = {
     id: string; order_number: string; customer_name: string; customer_phone: string;
-    status: 'pending' | 'accepted' | 'invoiced' | 'cancelled';
+    status: 'pending' | 'accepted' | 'ready' | 'invoiced' | 'cancelled';
     subtotal: number; tax_total: number; grand_total: number; invoice_id: string | null;
     invoicePaid: boolean; created_at: string; items: OrderItem[]
   }
@@ -396,7 +396,7 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
 
   useEffect(() => { void load() }, [businessId])
 
-  async function updateStatus(order: ShopOrder, status: 'accepted' | 'cancelled') {
+  async function updateStatus(order: ShopOrder, status: 'accepted' | 'ready' | 'cancelled') {
     if (!supabase) return
     setBusyOrderId(order.id)
     setError('')
@@ -407,6 +407,42 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
     if (result.error) setError(result.error.message)
     await load()
     setBusyOrderId(null)
+  }
+
+  function getWhatsAppPhone(phone: string) {
+    const digits = phone.replace(/\D/g, '')
+    if (digits.length === 10) return `91${digits}`
+    if (digits.length === 11 && digits.startsWith('0')) return `91${digits.slice(1)}`
+    if (digits.length >= 11 && digits.length <= 15) return digits
+    return ''
+  }
+
+  function sendPickupConfirmation(order: ShopOrder) {
+    const whatsappPhone = getWhatsAppPhone(order.customer_phone)
+    if (!whatsappPhone) {
+      setShareMessage('This order does not have a valid customer mobile number for WhatsApp.')
+      return
+    }
+
+    const shopLabel = businessName || 'NammaDukaan'
+    const productLines = order.items.map((item) =>
+      `• ${item.product_name} — ${item.variant_name} × ${item.quantity}: ${money(Number(item.line_total), language)}`
+    ).join('\n')
+    const message = [
+      `*${shopLabel} - Order ${order.order_number}*`,
+      '',
+      'Your order:',
+      productLines,
+      '',
+      `*Total payable: ${money(Number(order.grand_total), language)}*`,
+      '',
+      '*Reply DONE* to confirm. The shop will then mark your order ready for pickup.',
+    ].join('\n')
+
+    const whatsappUrl = new URL(`https://wa.me/${whatsappPhone}`)
+    whatsappUrl.searchParams.set('text', message)
+    window.open(whatsappUrl.toString(), '_blank', 'noopener,noreferrer')
+    setShareMessage('WhatsApp confirmation is ready to send. After the customer replies DONE, mark the order ready for pickup here.')
   }
 
   async function getInvoicePdfData(invoiceId: string): Promise<InvoicePdfData | null> {
@@ -592,13 +628,14 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
         <article className="customer-order-card" key={order.id}>
           <header className="customer-order-header">
             <div><p className="eyebrow muted">{t('Order')} {order.order_number}</p><h2>{order.customer_name}</h2><a href={`tel:${order.customer_phone}`}>{order.customer_phone}</a></div>
-            <div className="customer-order-meta"><span className={`status-pill ${order.status === 'cancelled' ? 'void' : order.invoicePaid ? 'paid' : 'pending'}`}>{t(order.status)}</span>{order.invoicePaid && <span className="status-pill paid">{t('Payment confirmed')}</span>}<time>{new Date(order.created_at).toLocaleString(localeForLanguage(language), { dateStyle: 'medium', timeStyle: 'short' })}</time></div>
+            <div className="customer-order-meta"><span className={`status-pill ${order.status === 'cancelled' ? 'void' : order.invoicePaid || order.status === 'ready' ? 'paid' : 'pending'}`}>{t(order.status)}</span>{order.invoicePaid && <span className="status-pill paid">{t('Payment confirmed')}</span>}<time>{new Date(order.created_at).toLocaleString(localeForLanguage(language), { dateStyle: 'medium', timeStyle: 'short' })}</time></div>
           </header>
           <div className="customer-order-items">{order.items.map((item) => <div key={item.id}><span><strong>{item.product_name}</strong><small>{item.variant_name} · {item.quantity} × {money(Number(item.unit_price), language)}</small></span><b>{money(Number(item.line_total), language)}</b></div>)}</div>
           <div className="customer-order-total"><span>{t('Total payable')}</span><strong>{money(Number(order.grand_total), language)}</strong></div>
           <footer className="customer-order-actions">
             {order.status === 'pending' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Decline order')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'accepted')}><Check size={14} /> {t('Accept order')}</button></>}
-            {order.status === 'accepted' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Cancel order')}</button><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void createInvoice(order)}><Check size={14} /> {busyOrderId === order.id ? t('Preparing…') : t('Create invoice')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button></>}
+            {order.status === 'accepted' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Cancel order')}</button><button className="button button-whatsapp" onClick={() => sendPickupConfirmation(order)}><MessageCircle size={14} /> WhatsApp confirmation</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'ready')}><Check size={14} /> Mark ready for pickup</button><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void createInvoice(order)}><Check size={14} /> {busyOrderId === order.id ? t('Preparing…') : t('Create invoice')}</button></>}
+            {order.status === 'ready' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Cancel order')}</button><button className="button button-whatsapp" onClick={() => sendPickupConfirmation(order)}><MessageCircle size={14} /> WhatsApp confirmation</button><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void createInvoice(order)}><Check size={14} /> {busyOrderId === order.id ? t('Preparing…') : t('Create invoice')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button></>}
             {order.status === 'invoiced' && order.invoice_id && <><button className="button button-secondary" onClick={() => void downloadInvoice(order.invoice_id!)}><Download size={14} /> {t('Download invoice')}</button><button className="button button-whatsapp" disabled={busyOrderId === order.id} onClick={() => preparedOrderShare?.orderId === order.id ? void sharePreparedOrderInvoice(order) : void prepareOrderInvoiceForShare(order)}><MessageCircle size={14} /> {busyOrderId === order.id ? t(preparedOrderShare?.orderId === order.id ? 'Sharing…' : 'Preparing…') : t(preparedOrderShare?.orderId === order.id ? 'Share PDF to WhatsApp' : 'WhatsApp')}</button>{!order.invoicePaid && <button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button>}</>}
           </footer>
         </article>
