@@ -10,6 +10,7 @@ import { useCartStore, type CartItem } from '../store/cartStore'
 import { createInvoicePdfBlob, downloadInvoicePdf, type InvoiceLine } from '../lib/invoicePdf'
 import { DEFAULT_INVOICE_DESIGN, parseInvoiceDesign, type InvoiceDesign } from '../lib/invoiceDesign'
 import { localeForLanguage, useLanguage } from '../i18n/LanguageContext'
+import ProductImageAttribution from './ProductImageAttribution'
 
 type Category = { id: string; name: string }
 type VariantRow = {
@@ -217,6 +218,7 @@ function ProductCard({ product, onAdd }: { product: ProductRow; onAdd: (product:
     <article className="product-card">
       {product.image_url && <div className="product-card-image"><img src={product.image_url} alt="" loading="lazy" /><div className="product-card-image-copy"><span className="product-category">{product.categories?.name ?? t('Uncategorized')}</span><h3>{product.name}</h3></div></div>}
       <div className="product-card-body">
+        {product.image_url && <ProductImageAttribution imageUrl={product.image_url} />}
         {!product.image_url && <><span className="product-category">{product.categories?.name ?? t('Uncategorized')}</span><h3>{product.name}</h3></>}
         {variants.length > 1 ? (
           <label className="variant-select"><select value={selectedVariantId} onChange={(event) => setSelectedVariantId(event.target.value)}>{variants.map((variant) => <option value={variant.id} key={variant.id}>{variant.name} — {formatCurrency(Number(variant.selling_price), language)}</option>)}</select><ChevronDown size={13} /></label>

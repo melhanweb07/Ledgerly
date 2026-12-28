@@ -8,8 +8,9 @@ import { supabase } from '../lib/supabase'
 import { createInvoicePdfBlob, downloadInvoicePdf, type InvoiceLine, type InvoicePdfData } from '../lib/invoicePdf'
 import { DEFAULT_INVOICE_DESIGN, parseInvoiceDesign, type InvoiceDesign } from '../lib/invoiceDesign'
 import { localeForLanguage, useLanguage } from '../i18n/LanguageContext'
-import { productImageCatalog } from '../data/productImageCatalog'
+import { productImageCatalog, productImageCategories } from '../data/productImageCatalog'
 import { tamilNaduDistricts } from '../data/tamilNaduDistricts'
+import ProductImageAttribution from './ProductImageAttribution'
 
 export type ModuleProps = { businessId: string; businessName: string }
 
@@ -296,8 +297,8 @@ export function ProductsPage({ businessId }: ModuleProps) {
           <label>{t('Product name')}<input name="name" defaultValue={editing?.name} maxLength={160} required /></label>
           <label>Category<div className="category-select-row"><select name="category" value={selectedCategoryId} onChange={(event) => setSelectedCategoryId(event.target.value)}><option value="">Uncategorized</option>{categories.map((category) => <option value={category.id} key={category.id} disabled={!category.is_active}>{category.name}{category.is_active ? '' : ' (archived)'}</option>)}</select><button type="button" className="inline-add-category" onClick={() => { setCategoryError(''); setCategoryManager(true) }} title="Add a category"><Plus size={15} /></button></div></label>
           <label>GST / tax %<input name="tax_rate" type="number" min="0" max="100" step="0.01" defaultValue={editing?.tax_rate ?? 0} /></label>
-          <label className="product-image-picker">Product image<select value={selectedImageUrl} onChange={(event) => setSelectedImageUrl(event.target.value)}><option value="">No image</option>{productImageCatalog.map((image) => <option value={image.url} key={image.name}>{image.name}</option>)}</select><small>Choose a saved catalog image or leave empty for no image.</small></label>
-          {selectedImageUrl && <div className="product-image-picker-preview"><img src={selectedImageUrl} alt="Selected product" /><span>Image preview</span></div>}
+          <label className="product-image-picker">Product image<select value={selectedImageUrl} onChange={(event) => setSelectedImageUrl(event.target.value)}><option value="">No image</option>{productImageCategories.map((category) => <optgroup label={category} key={category}>{productImageCatalog.filter((image) => image.category === category).map((image) => <option value={image.url} key={image.name}>{image.name}{image.isReferenceImage ? ' · reference image' : ''}</option>)}</optgroup>)}<optgroup label="General images">{productImageCatalog.filter((image) => image.category === 'General images').map((image) => <option value={image.url} key={image.name}>{image.name}</option>)}</optgroup></select><small>Choose a saved catalog image or leave empty for no image.</small></label>
+          {selectedImageUrl && <div className="product-image-picker-preview"><img src={selectedImageUrl} alt="Selected product" /><div><span>Image preview</span><ProductImageAttribution imageUrl={selectedImageUrl} /></div></div>}
           <section className="variant-editor">
             <div className="variant-editor-heading"><div><strong>Product variants</strong><span>Add each size or quantity with its own price.</span></div><button type="button" className="button button-secondary" onClick={() => setVariantDrafts((current) => [...current, createVariantDraft()])} disabled={saving}><Plus size={14} /> Add variant</button></div>
             {variantDrafts.map((variant, index) => <div className="variant-editor-row" key={variant.id ?? `new-${index}`}>

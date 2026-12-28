@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Check, Minus, Plus, ShieldCheck, Store } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { localeForLanguage, useLanguage, type AppLanguage } from '../i18n/LanguageContext'
+import ProductImageAttribution from './ProductImageAttribution'
 
 type ShopVariant = { id: string; name: string; unit: string; price: number }
 type ShopProduct = {
@@ -167,6 +168,7 @@ export default function PublicShopPage() {
                 <article className="public-product-card" key={product.id}>
                   {product.image_url && <div className="public-product-image"><img src={product.image_url} alt="" loading="lazy" /><div className="public-product-image-copy"><span className="public-product-category">{product.category || t('Uncategorized')}</span><h3>{product.name}</h3></div></div>}
                   <div className="public-product-copy">
+                    {product.image_url && <ProductImageAttribution imageUrl={product.image_url} />}
                     {!product.image_url && <><span className="public-product-category">{product.category || t('Uncategorized')}</span><h3>{product.name}</h3></>}
                     {product.variants.map((variant) => {
                       const selected = cart[variant.id]
