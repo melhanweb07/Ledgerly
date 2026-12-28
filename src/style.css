@@ -378,7 +378,7 @@ a { color: inherit; text-decoration: none; }
 .button-whatsapp:disabled { opacity: .6; cursor: wait; }
 .invoice-layer .invoice-preview { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .module-page { max-width: 1180px; margin: 0 auto; padding: 34px 36px 40px; }
-.platform-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+.platform-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
 .platform-summary article { display: grid; gap: 13px; min-height: 100px; padding: 15px; border: 1px solid #e7ebe6; border-radius: 11px; background: #fff; }
 .platform-summary article span { display: flex; align-items: center; gap: 8px; color: #788279; font-size: 10px; }
 .platform-summary article span svg { color: #518261; }
@@ -392,6 +392,29 @@ a { color: inherit; text-decoration: none; }
 .platform-shops-table td { min-width: 90px; }
 .platform-shops-table td:first-child { min-width: 190px; }
 .platform-shops-table td:nth-child(2) { min-width: 190px; }
+.platform-admin-filters { align-items: center; }
+.platform-district-filter { display: flex; align-items: center; gap: 9px; color: #788279; font-size: 10px; font-weight: 700; }
+.platform-district-filter select { min-width: 175px; height: 38px; padding: 0 11px; border: 1px solid #e3e8e2; border-radius: 8px; color: #4c554d; background: #fff; font-size: 11px; }
+.platform-insights { display: grid; grid-template-columns: minmax(250px, .85fr) minmax(0, 1.5fr); gap: 14px; margin: 0 0 18px; }
+.platform-insight-card { min-width: 0; padding: 15px; border: 1px solid #e7ebe6; border-radius: 12px; background: #fff; box-shadow: 0 4px 16px #26362807; }
+.platform-insight-card > header { margin-bottom: 7px; }
+.platform-insight-card h2 { margin: 0; color: #344238; font: 750 12px Manrope,sans-serif; }
+.platform-insight-card header p { margin: 5px 0 0; color: #879188; font-size: 9px; }
+.platform-district-chart { display: flex; align-items: center; gap: 8px; min-height: 220px; }
+.platform-district-legend { display: grid; flex: 1; align-content: center; gap: 5px; }
+.platform-district-legend button { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 4px; border: 0; border-radius: 6px; color: #69756b; background: transparent; text-align: left; font-size: 9px; cursor: pointer; }
+.platform-district-legend button:hover { background: #f2f7f2; }
+.platform-district-legend i,.platform-chart-legend i { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; }
+.platform-district-legend button span { overflow: hidden; flex: 1; text-overflow: ellipsis; white-space: nowrap; }
+.platform-district-legend button strong { color: #344238; }
+.platform-district-legend > small { color: #929a93; font-size: 8px; }
+.platform-activity-chart { min-height: 250px; }
+.platform-chart-legend { display: flex; justify-content: center; gap: 14px; color: #79847b; font-size: 9px; }
+.platform-chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.platform-chart-legend .products { background: #75a87d; }
+.platform-chart-legend .invoices { background: #287c54; }
+.platform-chart-legend .orders { background: #e3a34b; }
+.platform-insight-empty { display: grid; min-height: 210px; place-items: center; color: #909a91; text-align: center; font-size: 10px; }
 .module-header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 22px; }
 .module-header .eyebrow { margin: 0 0 7px; }
 .module-header h1 { margin: 0; color: #303730; font: 800 24px Manrope,sans-serif; letter-spacing: -.8px; }
@@ -619,7 +642,12 @@ a { color: inherit; text-decoration: none; }
 
 @media (max-width: 760px) {
   .module-page { padding: 22px 12px; }
-  .platform-summary { grid-template-columns: 1fr; gap: 8px; }
+  .platform-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .platform-summary article { min-height: 82px; }
+  .platform-insights { grid-template-columns: 1fr; }
+  .platform-admin-filters { align-items: stretch; flex-direction: column; }
+  .platform-district-filter { justify-content: space-between; }
+  .platform-district-filter select { flex: 1; }
   .module-header { align-items: flex-start; }
   .module-header h1 { font-size: 20px; }
   .module-header-actions { flex-direction: column; align-items: stretch; }
