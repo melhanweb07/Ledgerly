@@ -13,6 +13,7 @@ import LandingPage from './components/LandingPage'
 import BillingPage from './components/BillingPage'
 import PublicShopPage from './components/PublicShopPage'
 import { PwaInstallButton } from './components/PwaControls'
+import { tamilNaduDistricts } from './data/tamilNaduDistricts'
 const DashboardCharts = lazy(() => import('./components/DashboardCharts'))
 import SubscriptionPage from './components/SubscriptionPage'
 import SuperAdminPage from './components/SuperAdminPage'
@@ -221,6 +222,7 @@ function SetupPage({ onCreated }: { onCreated: () => void }) {
   const { user } = useAuth()
   const [businessName, setBusinessName] = useState('')
   const [businessType, setBusinessType] = useState('retail')
+  const [district, setDistrict] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -229,9 +231,10 @@ function SetupPage({ onCreated }: { onCreated: () => void }) {
     if (!supabase || !user) return
     setBusy(true)
     setError('')
-    const { error: rpcError } = await supabase.rpc('create_business_for_current_user', {
+    const { error: rpcError } = await supabase.rpc('create_business_for_current_user_with_district', {
       business_name: businessName.trim(),
       business_type: businessType,
+      business_district: district,
     })
     setBusy(false)
     if (rpcError) {
@@ -252,6 +255,7 @@ function SetupPage({ onCreated }: { onCreated: () => void }) {
         <form className="auth-form" onSubmit={createWorkspace}>
           <label>Business name<input value={businessName} onChange={(event) => setBusinessName(event.target.value)} placeholder="e.g. Green Basket Market" required maxLength={120} /></label>
           <label>Business type<select value={businessType} onChange={(event) => setBusinessType(event.target.value)}><option value="retail">General retail</option><option value="grocery">Grocery & supermarket</option><option value="clothing">Clothing & fashion</option><option value="restaurant">Restaurant & café</option><option value="bakery">Bakery</option><option value="electronics">Electronics</option><option value="hardware">Hardware</option><option value="pharmacy">Pharmacy</option><option value="stationery">Stationery</option><option value="other">Other</option></select></label>
+          <label>District<select value={district} onChange={(event) => setDistrict(event.target.value)} required><option value="">Select your district</option>{tamilNaduDistricts.map((districtName) => <option key={districtName} value={districtName}>{districtName}</option>)}</select></label>
           {error && <div className="form-message form-error">{error}</div>}
           <button className="button button-primary auth-submit" disabled={busy || !supabase}>{busy ? 'Creating workspace…' : 'Create workspace'}<ArrowRight size={17} /></button>
         </form>

@@ -9,6 +9,7 @@ import { createInvoicePdfBlob, downloadInvoicePdf, type InvoiceLine, type Invoic
 import { DEFAULT_INVOICE_DESIGN, parseInvoiceDesign, type InvoiceDesign } from '../lib/invoiceDesign'
 import { localeForLanguage, useLanguage } from '../i18n/LanguageContext'
 import { productImageCatalog } from '../data/productImageCatalog'
+import { tamilNaduDistricts } from '../data/tamilNaduDistricts'
 
 export type ModuleProps = { businessId: string; businessName: string }
 
@@ -726,6 +727,7 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
   const { t } = useLanguage()
   const [name, setName] = useState(businessName)
   const [address, setAddress] = useState('')
+  const [district, setDistrict] = useState('')
   const [phone, setPhone] = useState('')
   const [gstin, setGstin] = useState('')
   const [shareDescription, setShareDescription] = useState('')
@@ -756,10 +758,11 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
 
   useEffect(() => {
     if (!supabase) return
-    void supabase.from('businesses').select('name,address,phone,gstin,share_description,share_image_url,share_enabled').eq('id', businessId).maybeSingle().then(({ data }) => {
+    void supabase.from('businesses').select('name,address,district,phone,gstin,share_description,share_image_url,share_enabled').eq('id', businessId).maybeSingle().then(({ data }) => {
       if (data) {
         setName(data.name)
         setAddress(data.address ?? '')
+        setDistrict(data.district ?? '')
         setPhone(data.phone ?? '')
         setGstin(data.gstin ?? '')
         setShareDescription(data.share_description ?? '')
@@ -810,7 +813,7 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
       imageUrl = publicUrl.publicUrl
     }
     const { error } = await supabase.from('businesses').update({
-      name, address, phone, gstin,
+      name, address, district: district || null, phone, gstin,
       share_description: shareDescription.trim() || null,
       share_image_url: imageUrl,
       logo_url: imageUrl,
@@ -941,7 +944,7 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
   } as CSSProperties
 
   return <div className="module-page"><div className="module-header"><div><p className="eyebrow muted">{t('BUSINESS')}</p><h1>{t('Settings')}</h1><p>{t('Keep your shop and invoice details accurate.')}</p></div></div><form className="settings-card" onSubmit={save}>
-    <section><h2>{t('Business profile')}</h2><div className="settings-grid"><label>{t('Business name')}<input value={name} onChange={(event) => { setName(event.target.value); setShareSettingsSaved(false) }} required /></label><label>{t('Phone number')}<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label className="full-field">{t('Address')}<textarea value={address} onChange={(event) => setAddress(event.target.value)} /></label><label>GSTIN<input value={gstin} onChange={(event) => setGstin(event.target.value)} /></label></div></section>
+    <section><h2>{t('Business profile')}</h2><div className="settings-grid"><label>{t('Business name')}<input value={name} onChange={(event) => { setName(event.target.value); setShareSettingsSaved(false) }} required /></label><label>District<select value={district} onChange={(event) => setDistrict(event.target.value)}><option value="">Select your district</option>{tamilNaduDistricts.map((districtName) => <option key={districtName} value={districtName}>{districtName}</option>)}</select></label><label>{t('Phone number')}<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label className="full-field">{t('Address')}<textarea value={address} onChange={(event) => setAddress(event.target.value)} /></label><label>GSTIN<input value={gstin} onChange={(event) => setGstin(event.target.value)} /></label></div></section>
     <section className="invoice-studio-section"><div><h2>{t('Invoice design studio')}</h2><p className="settings-help">{t('Customize how future invoices look. Business details come from your profile above.')}</p></div>
       <div className="invoice-studio-grid">
         <div className="invoice-studio-controls">
