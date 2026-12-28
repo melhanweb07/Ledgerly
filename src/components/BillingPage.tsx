@@ -31,6 +31,7 @@ type ProductRow = {
   unit: string
   tax_rate: number
   is_active: boolean
+  image_url: string | null
 
   category_id: string | null
   categories: { id: string; name: string } | null
@@ -68,7 +69,7 @@ export default function BillingPage({ businessId, businessName }: Props) {
     void Promise.all([
       supabase
         .from('products')
-        .select('id,name,description,sku,selling_price,unit,tax_rate,is_active,category_id,categories(id,name),product_variants(id,name,unit,sku,barcode,selling_price,purchase_price,is_active)')
+        .select('id,name,description,sku,selling_price,unit,tax_rate,is_active,image_url,category_id,categories(id,name),product_variants(id,name,unit,sku,barcode,selling_price,purchase_price,is_active)')
         .eq('business_id', businessId)
         .eq('is_active', true)
         .order('created_at', { ascending: false }),
@@ -214,9 +215,9 @@ function ProductCard({ product, onAdd }: { product: ProductRow; onAdd: (product:
 
   return (
     <article className="product-card">
+      {product.image_url && <div className="product-card-image"><img src={product.image_url} alt="" loading="lazy" /><div className="product-card-image-copy"><span className="product-category">{product.categories?.name ?? t('Uncategorized')}</span><h3>{product.name}</h3></div></div>}
       <div className="product-card-body">
-        <span className="product-category">{product.categories?.name ?? t('Uncategorized')}</span>
-        <h3>{product.name}</h3>
+        {!product.image_url && <><span className="product-category">{product.categories?.name ?? t('Uncategorized')}</span><h3>{product.name}</h3></>}
         {variants.length > 1 ? (
           <label className="variant-select"><select value={selectedVariantId} onChange={(event) => setSelectedVariantId(event.target.value)}>{variants.map((variant) => <option value={variant.id} key={variant.id}>{variant.name} — {formatCurrency(Number(variant.selling_price), language)}</option>)}</select><ChevronDown size={13} /></label>
         ) : <p className="product-unit">{selectedVariant?.name ?? product.unit}</p>}

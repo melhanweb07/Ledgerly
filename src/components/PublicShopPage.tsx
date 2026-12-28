@@ -8,6 +8,7 @@ type ShopVariant = { id: string; name: string; unit: string; price: number }
 type ShopProduct = {
   id: string
   name: string
+  image_url: string | null
   category: string | null
   tax_rate: number
   variants: ShopVariant[]
@@ -164,9 +165,9 @@ export default function PublicShopPage() {
             <section className="public-product-grid">
               {catalog.products.map((product) => (
                 <article className="public-product-card" key={product.id}>
+                  {product.image_url && <div className="public-product-image"><img src={product.image_url} alt="" loading="lazy" /><div className="public-product-image-copy"><span className="public-product-category">{product.category || t('Uncategorized')}</span><h3>{product.name}</h3></div></div>}
                   <div className="public-product-copy">
-                    <span className="public-product-category">{product.category || t('Uncategorized')}</span>
-                    <h3>{product.name}</h3>
+                    {!product.image_url && <><span className="public-product-category">{product.category || t('Uncategorized')}</span><h3>{product.name}</h3></>}
                     {product.variants.map((variant) => {
                       const selected = cart[variant.id]
                       return <div className="public-variant-row" key={variant.id}>

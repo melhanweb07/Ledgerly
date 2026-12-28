@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase'
 import { createInvoicePdfBlob, downloadInvoicePdf, type InvoiceLine, type InvoicePdfData } from '../lib/invoicePdf'
 import { DEFAULT_INVOICE_DESIGN, parseInvoiceDesign, type InvoiceDesign } from '../lib/invoiceDesign'
 import { localeForLanguage, useLanguage } from '../i18n/LanguageContext'
+import { productImageCatalog } from '../data/productImageCatalog'
 
 export type ModuleProps = { businessId: string; businessName: string }
 
@@ -36,7 +37,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
   type Product = {
     id: string; name: string; sku: string | null; selling_price: number;
     purchase_price: number | null; unit: string; tax_rate: number;
-    is_active: boolean; category_id: string | null;
+    is_active: boolean; category_id: string | null; image_url: string | null;
   }
   type Category = { id: string; name: string; is_active: boolean }
   const [products, setProducts] = useState<Product[]>([])
@@ -46,6 +47,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
   const [search, setSearch] = useState('')
   const [editor, setEditor] = useState(false)
   const [editing, setEditing] = useState<Product | null>(null)
+  const [selectedImageUrl, setSelectedImageUrl] = useState('')
   const [variantDrafts, setVariantDrafts] = useState<VariantDraft[]>([createVariantDraft()])
   const [originalVariantIds, setOriginalVariantIds] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
@@ -62,7 +64,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
     setLoading(true)
     setError('')
     const [productResult, categoryResult] = await Promise.all([
-      supabase.from('products').select('id,name,sku,selling_price,purchase_price,unit,tax_rate,is_active,category_id').eq('business_id', businessId).order('name'),
+      supabase.from('products').select('id,name,sku,selling_price,purchase_price,unit,tax_rate,is_active,category_id,image_url').eq('business_id', businessId).order('name'),
       supabase.from('categories').select('id,name,is_active').eq('business_id', businessId).order('sort_order'),
     ])
     if (productResult.error) setError(productResult.error.message)
@@ -77,6 +79,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
   async function openEditor(product?: Product) {
     setError('')
     setEditing(product ?? null)
+    setSelectedImageUrl(product?.image_url ?? '')
     setSelectedCategoryId(product?.category_id ?? '')
     if (!product) {
       setOriginalVariantIds([])
@@ -155,6 +158,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
       name: String(form.get('name')).trim(),
       sku: variants[0].sku || null,
       category_id: selectedCategoryId || null,
+      image_url: selectedImageUrl || null,
       selling_price: variants[0].sellingPrice,
       purchase_price: variants[0].purchasePrice,
       unit: variants[0].name,
@@ -291,6 +295,8 @@ export function ProductsPage({ businessId }: ModuleProps) {
           <label>{t('Product name')}<input name="name" defaultValue={editing?.name} maxLength={160} required /></label>
           <label>Category<div className="category-select-row"><select name="category" value={selectedCategoryId} onChange={(event) => setSelectedCategoryId(event.target.value)}><option value="">Uncategorized</option>{categories.map((category) => <option value={category.id} key={category.id} disabled={!category.is_active}>{category.name}{category.is_active ? '' : ' (archived)'}</option>)}</select><button type="button" className="inline-add-category" onClick={() => { setCategoryError(''); setCategoryManager(true) }} title="Add a category"><Plus size={15} /></button></div></label>
           <label>GST / tax %<input name="tax_rate" type="number" min="0" max="100" step="0.01" defaultValue={editing?.tax_rate ?? 0} /></label>
+          <label className="product-image-picker">Product image<select value={selectedImageUrl} onChange={(event) => setSelectedImageUrl(event.target.value)}><option value="">No image</option>{productImageCatalog.map((image) => <option value={image.url} key={image.name}>{image.name}</option>)}</select><small>Choose a saved catalog image or leave empty for no image.</small></label>
+          {selectedImageUrl && <div className="product-image-picker-preview"><img src={selectedImageUrl} alt="Selected product" /><span>Image preview</span></div>}
           <section className="variant-editor">
             <div className="variant-editor-heading"><div><strong>Product variants</strong><span>Add each size or quantity with its own price.</span></div><button type="button" className="button button-secondary" onClick={() => setVariantDrafts((current) => [...current, createVariantDraft()])} disabled={saving}><Plus size={14} /> Add variant</button></div>
             {variantDrafts.map((variant, index) => <div className="variant-editor-row" key={variant.id ?? `new-${index}`}>
@@ -724,6 +730,8 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
   const [gstin, setGstin] = useState('')
   const [shareDescription, setShareDescription] = useState('')
   const [shareImageUrl, setShareImageUrl] = useState('')
+  const [shareLogoFile, setShareLogoFile] = useState<File | null>(null)
+  const [shareLogoPreview, setShareLogoPreview] = useState('')
   const [shareEnabled, setShareEnabled] = useState(false)
   const [upiId, setUpiId] = useState('')
   const [busy, setBusy] = useState(false)
@@ -735,6 +743,16 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
   const [shareSettingsSaved, setShareSettingsSaved] = useState(false)
   const [qrMessage, setQrMessage] = useState('')
   const shareUrl = `${window.location.origin}/shop/${businessId}`
+
+  useEffect(() => {
+    if (!shareLogoFile) {
+      setShareLogoPreview('')
+      return
+    }
+    const previewUrl = URL.createObjectURL(shareLogoFile)
+    setShareLogoPreview(previewUrl)
+    return () => URL.revokeObjectURL(previewUrl)
+  }, [shareLogoFile])
 
   useEffect(() => {
     if (!supabase) return
@@ -774,10 +792,28 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
     if (!supabase) return
     setBusy(true)
     setMessage('')
+    let imageUrl = shareImageUrl.trim() || null
+    if (shareLogoFile) {
+      const extension = shareLogoFile.type === 'image/jpeg' ? 'jpg' : shareLogoFile.type.split('/')[1]
+      const filePath = `${businessId}/shop-logo.${extension}`
+      const { error: uploadError } = await supabase.storage.from('shop-logos').upload(filePath, shareLogoFile, {
+        cacheControl: '3600',
+        contentType: shareLogoFile.type,
+        upsert: true,
+      })
+      if (uploadError) {
+        setMessage(`Logo upload failed: ${uploadError.message}`)
+        setBusy(false)
+        return
+      }
+      const { data: publicUrl } = supabase.storage.from('shop-logos').getPublicUrl(filePath)
+      imageUrl = publicUrl.publicUrl
+    }
     const { error } = await supabase.from('businesses').update({
       name, address, phone, gstin,
       share_description: shareDescription.trim() || null,
-      share_image_url: shareImageUrl.trim() || null,
+      share_image_url: imageUrl,
+      logo_url: imageUrl,
       share_enabled: shareEnabled,
     }).eq('id', businessId)
     if (error) {
@@ -785,6 +821,8 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
       setBusy(false)
       return
     }
+    setShareImageUrl(imageUrl ?? '')
+    setShareLogoFile(null)
     setShareSettingsSaved(true)
 
     const { error: paymentError } = await supabase.from('payment_methods').upsert({
@@ -929,7 +967,28 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
     </section>
     <section className="shop-share-settings"><div><h2>{t('Customer ordering QR')}</h2><p className="settings-help">{t('Customers scan this QR to browse available products, add them to a cart, and place an order from your shop.')}</p></div>
       <div className="settings-grid"><label className="full-field">Shop description<textarea value={shareDescription} onChange={(event) => { setShareDescription(event.target.value); setShareSettingsSaved(false) }} maxLength={300} placeholder="Tell customers what makes your shop special." /><small>{shareDescription.length}/300 characters</small></label>
-        <label className="full-field">Shop logo URL<input type="url" value={shareImageUrl} onChange={(event) => { setShareImageUrl(event.target.value); setShareSettingsSaved(false) }} placeholder="https://example.com/shop-logo.png" /><small>Customers see this logo on your public shop page. Use a public HTTPS image link.</small></label>
+        <div className="full-field shop-logo-upload">
+          <label htmlFor="shop-logo-file">Shop logo</label>
+          <input id="shop-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (!file) return
+            if (file.size >= 2 * 1024 * 1024) {
+              setMessage('Choose a logo image smaller than 2 MB.')
+              event.target.value = ''
+              return
+            }
+            if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)) {
+              setMessage('Choose a PNG, JPG, WEBP, or GIF image.')
+              event.target.value = ''
+              return
+            }
+            setMessage('')
+            setShareLogoFile(file)
+            setShareSettingsSaved(false)
+          }} />
+          <small>Choose an image from your device. The image must be under 2 MB. Customers see it on your public shop page.</small>
+          {(shareLogoPreview || shareImageUrl) && <div className="shop-logo-preview"><img src={shareLogoPreview || shareImageUrl} alt="Shop logo preview" /><button type="button" className="button button-secondary" onClick={() => { setShareLogoFile(null); setShareImageUrl(''); setShareSettingsSaved(false) }}>Remove logo</button></div>}
+        </div>
         <label className="share-enable"><input type="checkbox" checked={shareEnabled} onChange={(event) => { setShareEnabled(event.target.checked); setShareSettingsSaved(false) }} /><span><strong>{t('Enable customer ordering')}</strong><small>{t('Customers can view active products and submit orders. You can review each order in your workspace.')}</small></span></label>
       </div>
       <article className="shop-order-qr-card">
