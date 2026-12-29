@@ -763,6 +763,7 @@ export function ReportsPage({ businessId }: ModuleProps) {
 
 export function SettingsPage({ businessId, businessName }: ModuleProps) {
   const { t } = useLanguage()
+  const [activeSettingsSection, setActiveSettingsSection] = useState('settings-business-profile')
   const [name, setName] = useState(businessName)
   const [address, setAddress] = useState('')
   const [state, setState] = useState('')
@@ -829,6 +830,24 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
         }
       })
   }, [businessId])
+
+  useEffect(() => {
+    const sectionIds = ['settings-business-profile', 'settings-invoice', 'settings-public-sharing', 'settings-upi']
+    const sections = sectionIds
+      .map((id) => document.getElementById(id))
+      .filter((section): section is HTMLElement => section !== null)
+    if (!sections.length) return
+
+    const observer = new IntersectionObserver((entries) => {
+      const visibleSections = entries
+        .filter((entry) => entry.isIntersecting)
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+      if (visibleSections[0]) setActiveSettingsSection(visibleSections[0].target.id)
+    }, { rootMargin: '-90px 0px -65% 0px', threshold: 0 })
+
+    sections.forEach((section) => observer.observe(section))
+    return () => observer.disconnect()
+  }, [])
 
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -993,9 +1012,18 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
     '--invoice-accent': invoiceDesign.accentColor,
   } as CSSProperties
 
-  return <div className="module-page"><div className="module-header"><div><p className="eyebrow muted">{t('BUSINESS')}</p><h1>{t('Settings')}</h1><p>{t('Keep your shop and invoice details accurate.')}</p></div></div><form className="settings-card" onSubmit={save}>
-    <section><h2>{t('Business profile')}</h2><div className="settings-grid"><label>{t('Business name')}<input value={name} onChange={(event) => { setName(event.target.value); setShareSettingsSaved(false) }} required /></label><label>{t('State')}<input value={state} onChange={(event) => { setState(event.target.value); if (!isTamilNaduState(event.target.value)) setDistrict('') }} placeholder={t('Enter your state')} required maxLength={100} /></label>{isTamilNaduState(state) && <label>{t('District')}<select value={district} onChange={(event) => setDistrict(event.target.value)} required><option value="">{t('Select your district')}</option>{tamilNaduDistricts.map((districtName) => <option key={districtName} value={districtName}>{districtName}</option>)}</select></label>}<label>{t('Phone number')}<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label className="full-field">{t('Address')}<textarea value={address} onChange={(event) => setAddress(event.target.value)} /></label><label>GSTIN<input value={gstin} onChange={(event) => setGstin(event.target.value)} /></label></div></section>
-    <section className="invoice-studio-section"><div><h2>{t('Invoice design studio')}</h2><p className="settings-help">{t('Customize how future invoices look. Business details come from your profile above.')}</p></div>
+  return <div className="module-page"><div className="module-header"><div><p className="eyebrow muted">{t('BUSINESS')}</p><h1>{t('Settings')}</h1><p>{t('Keep your shop and invoice details accurate.')}</p></div></div>
+    <nav className="settings-nav" aria-label={t('Settings sections')}>
+      {[
+        ['settings-business-profile', t('Business profile')],
+        ['settings-invoice', t('Invoice settings')],
+        ['settings-public-sharing', t('Public sharing')],
+        ['settings-upi', t('UPI settings')],
+      ].map(([id, label]) => <a key={id} href={`#${id}`} className={activeSettingsSection === id ? 'settings-nav-active' : ''} aria-current={activeSettingsSection === id ? 'location' : undefined}>{label}</a>)}
+    </nav>
+    <form className="settings-card" onSubmit={save}>
+    <section className="settings-section" id="settings-business-profile"><h2>{t('Business profile')}</h2><div className="settings-grid"><label>{t('Business name')}<input value={name} onChange={(event) => { setName(event.target.value); setShareSettingsSaved(false) }} required /></label><label>{t('State')}<input value={state} onChange={(event) => { setState(event.target.value); if (!isTamilNaduState(event.target.value)) setDistrict('') }} placeholder={t('Enter your state')} required maxLength={100} /></label>{isTamilNaduState(state) && <label>{t('District')}<select value={district} onChange={(event) => setDistrict(event.target.value)} required><option value="">{t('Select your district')}</option>{tamilNaduDistricts.map((districtName) => <option key={districtName} value={districtName}>{districtName}</option>)}</select></label>}<label>{t('Phone number')}<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label className="full-field">{t('Address')}<textarea value={address} onChange={(event) => setAddress(event.target.value)} /></label><label>GSTIN<input value={gstin} onChange={(event) => setGstin(event.target.value)} /></label></div></section>
+    <section className="invoice-studio-section settings-section" id="settings-invoice"><div><h2>{t('Invoice settings')}</h2><p className="settings-help">{t('Customize how future invoices look. Business details come from your profile above.')}</p></div>
       <div className="invoice-studio-grid">
         <div className="invoice-studio-controls">
           <label>Primary color<input type="color" value={invoiceDesign.primaryColor} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, primaryColor: event.target.value })} /></label>
@@ -1024,7 +1052,7 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
         </article>
       </div>
     </section>
-    <section className="shop-share-settings"><div><h2>{t('Customer ordering QR')}</h2><p className="settings-help">{t('Customers scan this QR to browse available products, add them to a cart, and place an order from your shop.')}</p></div>
+    <section className="shop-share-settings settings-section" id="settings-public-sharing"><div><h2>{t('Public sharing')}</h2><p className="settings-help">{t('Customers scan this QR to browse available products, add them to a cart, and place an order from your shop.')}</p></div>
       <div className="settings-grid"><label className="full-field">Shop description<textarea value={shareDescription} onChange={(event) => { setShareDescription(event.target.value); setShareSettingsSaved(false) }} maxLength={300} placeholder="Tell customers what makes your shop special." /><small>{shareDescription.length}/300 characters</small></label>
         <div className="full-field shop-logo-upload">
           <label htmlFor="shop-logo-file">Shop logo</label>
@@ -1063,7 +1091,7 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
       </article>
       {qrMessage && <div className="form-message form-error" role="alert">{qrMessage}</div>}
     </section>
-    <section><h2>{t('Payment methods')}</h2><div className="settings-grid"><label>UPI ID<input value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="shop@bank" /><small>{t('Used to form a customer payment QR. Display alone does not confirm payment.')}</small></label></div></section>
+    <section className="settings-section" id="settings-upi"><h2>{t('UPI settings')}</h2><div className="settings-grid"><label>UPI ID<input value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="shop@bank" /><small>{t('Used to form a customer payment QR. Display alone does not confirm payment.')}</small></label></div></section>
     {message && <div className={message.includes('saved') ? 'form-message form-success' : 'form-message form-error'}>{message}</div>}
     <footer><button className="button button-primary" disabled={busy}>{busy ? t('Saving…') : t('Save settings')} <Check size={15} /></button></footer>
   </form></div>
