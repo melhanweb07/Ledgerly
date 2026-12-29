@@ -3,9 +3,10 @@ import {
   CreditCard, PackageCheck, Pause, Play, ShieldCheck, ShoppingBag,
   Sparkles, Store, Users,
 } from 'lucide-react'
-import KoiFish3D from './KoiFish3D'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+
+const KoiFish3D = lazy(() => import('./KoiFish3D'))
 
 const features = [
   { icon: ShoppingBag, title: 'Billing that feels familiar', text: 'Browse products like a shop, add them to a cart, and finish a bill in a few simple steps.' },
@@ -269,7 +270,7 @@ export default function LandingPage() {
   return (
     <main className="landing-page">
       <div className="landing-koi" ref={koiRef} aria-hidden="true">
-        <KoiFish3D />
+        <Suspense fallback={null}><KoiFish3D /></Suspense>
         <svg className="landing-koi-fallback" viewBox="0 0 280 140" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <clipPath id="landing-koi-body">

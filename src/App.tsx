@@ -9,16 +9,21 @@ import {
 import { useAuth } from './auth/AuthProvider'
 import { supabase, supabaseConfigured } from './lib/supabase'
 import { localeForLanguage, useLanguage, type AppLanguage } from './i18n/LanguageContext'
-import LandingPage from './components/LandingPage'
-import BillingPage from './components/BillingPage'
-import PublicShopPage from './components/PublicShopPage'
+const LandingPage = lazy(() => import('./components/LandingPage'))
+const BillingPage = lazy(() => import('./components/BillingPage'))
+const PublicShopPage = lazy(() => import('./components/PublicShopPage'))
 import { PwaInstallButton } from './components/PwaControls'
-import { tamilNaduDistricts } from './data/tamilNaduDistricts'
+import { isTamilNaduState, tamilNaduDistricts } from './data/tamilNaduDistricts'
 const DashboardCharts = lazy(() => import('./components/DashboardCharts'))
-import SubscriptionPage from './components/SubscriptionPage'
-import SuperAdminPage from './components/SuperAdminPage'
+const SubscriptionPage = lazy(() => import('./components/SubscriptionPage'))
+const SuperAdminPage = lazy(() => import('./components/SuperAdminPage'))
 import LegalPages, { isLegalPagePath, LEGAL_PRIVACY_VERSION, LEGAL_TERMS_VERSION } from './components/LegalPages'
-import { CustomersPage, OrdersPage, ProductsPage, ReportsPage, SettingsPage, TransactionsPage } from './components/WorkspaceModules'
+const ProductsPage = lazy(() => import('./components/WorkspaceModules').then((module) => ({ default: module.ProductsPage })))
+const OrdersPage = lazy(() => import('./components/WorkspaceModules').then((module) => ({ default: module.OrdersPage })))
+const CustomersPage = lazy(() => import('./components/WorkspaceModules').then((module) => ({ default: module.CustomersPage })))
+const TransactionsPage = lazy(() => import('./components/WorkspaceModules').then((module) => ({ default: module.TransactionsPage })))
+const ReportsPage = lazy(() => import('./components/WorkspaceModules').then((module) => ({ default: module.ReportsPage })))
+const SettingsPage = lazy(() => import('./components/WorkspaceModules').then((module) => ({ default: module.SettingsPage })))
 
 type Member = {
   business_id: string
@@ -74,21 +79,21 @@ function App() {
   const isPublicShopRoute = location.pathname.startsWith('/shop/')
   if (!user && !isLandingRoute && !isPublicRoute && !isPublicShopRoute) return <Navigate to="/login" replace state={{ from: location.pathname }} />
   if (user && isPublicRoute) return <Navigate to="/app" replace />
-  if (!user) return <Routes><Route path="/" element={<LandingPage />} /><Route path="/home" element={<LandingPage />} /><Route path="/login" element={<AuthPage mode="login" />} /><Route path="/signup" element={<AuthPage mode="signup" />} /><Route path="/shop/:businessId" element={<PublicShopPage />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>
+  if (!user) return <Suspense fallback={<LoadingScreen />}><Routes><Route path="/" element={<LandingPage />} /><Route path="/home" element={<LandingPage />} /><Route path="/login" element={<AuthPage mode="login" />} /><Route path="/signup" element={<AuthPage mode="signup" />} /><Route path="/shop/:businessId" element={<PublicShopPage />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></Suspense>
   if (workspaceLoading) return <LoadingScreen />
   if (workspaceError) return <ErrorScreen title="Could not load your workspace" message={workspaceError} />
   if (!member && location.pathname !== '/setup' && location.pathname !== '/super-admin' && !isPublicShopRoute) return <Navigate to="/setup" replace />
   if (member && location.pathname === '/setup') return <Navigate to="/app" replace />
 
   return (
-    <Routes>
+    <Suspense fallback={<LoadingScreen />}><Routes>
       <Route path="/home" element={<LandingPage />} />
       <Route path="/setup" element={<SetupPage onCreated={() => window.location.assign('/app')} />} />
       <Route path="/super-admin" element={<SuperAdminPage />} />
       <Route path="/shop/:businessId" element={<PublicShopPage />} />
       <Route path="/app/*" element={<Workspace member={member} />} />
       <Route path="*" element={<Navigate to="/app" replace />} />
-    </Routes>
+    </Routes></Suspense>
   )
 }
 
@@ -222,6 +227,7 @@ function SetupPage({ onCreated }: { onCreated: () => void }) {
   const { user } = useAuth()
   const [businessName, setBusinessName] = useState('')
   const [businessType, setBusinessType] = useState('retail')
+  const [state, setState] = useState('')
   const [district, setDistrict] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -229,12 +235,18 @@ function SetupPage({ onCreated }: { onCreated: () => void }) {
   async function createWorkspace(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!supabase || !user) return
+    const tamilNadu = isTamilNaduState(state)
+    if (tamilNadu && !district) {
+      setError('Select your district.')
+      return
+    }
     setBusy(true)
     setError('')
-    const { error: rpcError } = await supabase.rpc('create_business_for_current_user_with_district', {
+    const { error: rpcError } = await supabase.rpc('create_business_for_current_user_with_location', {
       business_name: businessName.trim(),
       business_type: businessType,
-      business_district: district,
+      business_state: tamilNadu ? 'Tamil Nadu' : state.trim(),
+      business_district: tamilNadu ? district : null,
     })
     setBusy(false)
     if (rpcError) {
@@ -255,7 +267,8 @@ function SetupPage({ onCreated }: { onCreated: () => void }) {
         <form className="auth-form" onSubmit={createWorkspace}>
           <label>Business name<input value={businessName} onChange={(event) => setBusinessName(event.target.value)} placeholder="e.g. Green Basket Market" required maxLength={120} /></label>
           <label>Business type<select value={businessType} onChange={(event) => setBusinessType(event.target.value)}><option value="retail">General retail</option><option value="grocery">Grocery & supermarket</option><option value="clothing">Clothing & fashion</option><option value="restaurant">Restaurant & café</option><option value="bakery">Bakery</option><option value="electronics">Electronics</option><option value="hardware">Hardware</option><option value="pharmacy">Pharmacy</option><option value="stationery">Stationery</option><option value="other">Other</option></select></label>
-          <label>District<select value={district} onChange={(event) => setDistrict(event.target.value)} required><option value="">Select your district</option>{tamilNaduDistricts.map((districtName) => <option key={districtName} value={districtName}>{districtName}</option>)}</select></label>
+          <label>State<input value={state} onChange={(event) => { setState(event.target.value); if (!isTamilNaduState(event.target.value)) setDistrict('') }} placeholder="Enter your state" required maxLength={100} /></label>
+          {isTamilNaduState(state) && <label>District<select value={district} onChange={(event) => setDistrict(event.target.value)} required><option value="">Select your district</option>{tamilNaduDistricts.map((districtName) => <option key={districtName} value={districtName}>{districtName}</option>)}</select></label>}
           {error && <div className="form-message form-error">{error}</div>}
           <button className="button button-primary auth-submit" disabled={busy || !supabase}>{busy ? 'Creating workspace…' : 'Create workspace'}<ArrowRight size={17} /></button>
         </form>
@@ -271,10 +284,55 @@ function Workspace({ member }: { member: Member | null }) {
   const location = useLocation()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [newOrderCount, setNewOrderCount] = useState<number | null>(null)
   const [authActionError, setAuthActionError] = useState('')
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
   const business = member?.businesses
   const displayName = user?.user_metadata.full_name || user?.email?.split('@')[0] || 'Team member'
+
+  useEffect(() => {
+    let active = true
+    let latestRequest = 0
+    const client = supabase
+    const businessId = member?.business_id
+    if (!client || !businessId) {
+      setNewOrderCount(null)
+      return
+    }
+
+    const refreshNewOrderCount = async () => {
+      const request = ++latestRequest
+      const { count, error } = await client
+        .from('public_shop_orders')
+        .select('id', { count: 'exact', head: true })
+        .eq('business_id', businessId)
+        .eq('status', 'pending')
+      if (active && request === latestRequest) setNewOrderCount(error ? null : count ?? 0)
+    }
+
+    void refreshNewOrderCount()
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void refreshNewOrderCount()
+    }
+    const refreshInterval = window.setInterval(refreshWhenVisible, 15000)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    const channel = client
+      .channel(`sidebar-orders-${businessId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'public_shop_orders',
+        filter: `business_id=eq.${businessId}`,
+      }, () => void refreshNewOrderCount())
+      .subscribe()
+
+    return () => {
+      active = false
+      window.clearInterval(refreshInterval)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+      void client.removeChannel(channel)
+    }
+  }, [member?.business_id, location.pathname])
 
   useEffect(() => {
     let active = true
@@ -330,7 +388,7 @@ function Workspace({ member }: { member: Member | null }) {
         <div className="sidebar-brand"><Link className="brand" to="/app"><span className="brand-mark"><img src="/pwa-maskable-512.png" alt="" /></span> NammaDukaan</Link><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label="Close navigation"><X size={18} /></button></div>
         <button className="business-switcher"><span className="business-avatar">{business?.name.slice(0, 1).toUpperCase() || 'N'}</span><span className="business-info"><strong>{business?.name || 'Your business'}</strong><small>{member?.role === 'owner' ? 'Owner workspace' : 'Business workspace'}</small></span><ChevronDown size={15} /></button>
         <nav className="main-nav" aria-label="Main navigation">
-          {navigation.map((group) => <div className="nav-group" key={group.title}><span className="nav-heading">{t(group.title)}</span>{group.items.map(({ label, path, icon: Icon }) => <Link key={path} to={path} onClick={() => setMenuOpen(false)} className={`nav-link ${location.pathname === path ? 'nav-active' : ''}`}><Icon size={18} strokeWidth={1.8} /><span>{t(label)}</span>{label === 'Billing' && <span className="nav-new">POS</span>}</Link>)}</div>)}
+          {navigation.map((group) => <div className="nav-group" key={group.title}><span className="nav-heading">{t(group.title)}</span>{group.items.map(({ label, path, icon: Icon }) => <Link key={path} to={path} onClick={() => setMenuOpen(false)} className={`nav-link ${location.pathname === path ? 'nav-active' : ''}`} aria-label={label === 'Orders' && newOrderCount ? `${t(label)}, ${newOrderCount} ${t('new orders')}` : undefined}><Icon size={18} strokeWidth={1.8} /><span>{t(label)}</span>{label === 'Billing' && <span className="nav-new">POS</span>}{label === 'Orders' && newOrderCount !== null && newOrderCount > 0 && <span className="nav-order-count">{newOrderCount > 99 ? '99+' : newOrderCount}</span>}</Link>)}</div>)}
           {isPlatformAdmin && <div className="nav-group"><span className="nav-heading">{t('Platform')}</span><Link to="/super-admin" onClick={() => setMenuOpen(false)} className={`nav-link ${location.pathname === '/super-admin' ? 'nav-active' : ''}`}><ShieldCheck size={18} strokeWidth={1.8} /><span>{t('Super Admin')}</span></Link></div>}
         </nav>
         <div className="sidebar-bottom"><label className="workspace-language"><span>{t('Language')}</span><select value={language} onChange={(event) => void changeLanguage(event.target.value as AppLanguage)} aria-label={t('Interface language')}><option value="en">{t('English')}</option><option value="hi">{t('Hindi')}</option><option value="ta">{t('Tamil')}</option></select></label><div className="help-card"><div className="help-icon"><CircleHelp size={17} /></div><strong>{t('Need a hand?')}</strong><span>{t('We’re here to help you get started.')}</span><button>{t('Visit help center')} <ArrowRight size={13} /></button></div><div className="user-profile"><div className="user-avatar">{displayName.slice(0, 1).toUpperCase()}</div><div className="user-details"><strong>{displayName}</strong><span>{user?.email}</span></div><button className="icon-button" onClick={signOut} aria-label={t('Sign out')}><LogOut size={17} /></button></div></div>

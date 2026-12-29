@@ -9,7 +9,7 @@ import { createInvoicePdfBlob, downloadInvoicePdf, type InvoiceLine, type Invoic
 import { DEFAULT_INVOICE_DESIGN, parseInvoiceDesign, type InvoiceDesign } from '../lib/invoiceDesign'
 import { localeForLanguage, useLanguage } from '../i18n/LanguageContext'
 import { productImageCatalog, productImageCategories } from '../data/productImageCatalog'
-import { tamilNaduDistricts } from '../data/tamilNaduDistricts'
+import { isTamilNaduState, tamilNaduDistricts } from '../data/tamilNaduDistricts'
 import ProductImageAttribution from './ProductImageAttribution'
 
 export type ModuleProps = { businessId: string; businessName: string }
@@ -765,6 +765,7 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
   const { t } = useLanguage()
   const [name, setName] = useState(businessName)
   const [address, setAddress] = useState('')
+  const [state, setState] = useState('')
   const [district, setDistrict] = useState('')
   const [phone, setPhone] = useState('')
   const [gstin, setGstin] = useState('')
@@ -796,10 +797,11 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
 
   useEffect(() => {
     if (!supabase) return
-    void supabase.from('businesses').select('name,address,district,phone,gstin,share_description,share_image_url,share_enabled').eq('id', businessId).maybeSingle().then(({ data }) => {
+    void supabase.from('businesses').select('name,address,state,district,phone,gstin,share_description,share_image_url,share_enabled').eq('id', businessId).maybeSingle().then(({ data }) => {
       if (data) {
         setName(data.name)
         setAddress(data.address ?? '')
+        setState(data.state ?? (data.district ? 'Tamil Nadu' : ''))
         setDistrict(data.district ?? '')
         setPhone(data.phone ?? '')
         setGstin(data.gstin ?? '')
@@ -831,6 +833,11 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
   async function save(event: FormEvent) {
     event.preventDefault()
     if (!supabase) return
+    const tamilNadu = isTamilNaduState(state)
+    if (tamilNadu && !district) {
+      setMessage('Select your district.')
+      return
+    }
     setBusy(true)
     setMessage('')
     let imageUrl = shareImageUrl.trim() || null
@@ -851,7 +858,7 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
       imageUrl = publicUrl.publicUrl
     }
     const { error } = await supabase.from('businesses').update({
-      name, address, district: district || null, phone, gstin,
+      name, address, state: tamilNadu ? 'Tamil Nadu' : state.trim(), district: tamilNadu ? district : null, phone, gstin,
       share_description: shareDescription.trim() || null,
       share_image_url: imageUrl,
       logo_url: imageUrl,
@@ -876,6 +883,11 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
 
   async function saveInvoiceDesign() {
     if (!supabase) return
+    if (invoiceDesign.printMode === 'thermal'
+      && (!Number.isInteger(invoiceDesign.thermalLengthMm) || invoiceDesign.thermalLengthMm < 100 || invoiceDesign.thermalLengthMm > 500)) {
+      setInvoiceMessage('Receipt length must be between 100 and 500 mm.')
+      return
+    }
     setInvoiceBusy(true)
     setInvoiceMessage('')
 
@@ -982,12 +994,18 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
   } as CSSProperties
 
   return <div className="module-page"><div className="module-header"><div><p className="eyebrow muted">{t('BUSINESS')}</p><h1>{t('Settings')}</h1><p>{t('Keep your shop and invoice details accurate.')}</p></div></div><form className="settings-card" onSubmit={save}>
-    <section><h2>{t('Business profile')}</h2><div className="settings-grid"><label>{t('Business name')}<input value={name} onChange={(event) => { setName(event.target.value); setShareSettingsSaved(false) }} required /></label><label>District<select value={district} onChange={(event) => setDistrict(event.target.value)}><option value="">Select your district</option>{tamilNaduDistricts.map((districtName) => <option key={districtName} value={districtName}>{districtName}</option>)}</select></label><label>{t('Phone number')}<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label className="full-field">{t('Address')}<textarea value={address} onChange={(event) => setAddress(event.target.value)} /></label><label>GSTIN<input value={gstin} onChange={(event) => setGstin(event.target.value)} /></label></div></section>
+    <section><h2>{t('Business profile')}</h2><div className="settings-grid"><label>{t('Business name')}<input value={name} onChange={(event) => { setName(event.target.value); setShareSettingsSaved(false) }} required /></label><label>{t('State')}<input value={state} onChange={(event) => { setState(event.target.value); if (!isTamilNaduState(event.target.value)) setDistrict('') }} placeholder={t('Enter your state')} required maxLength={100} /></label>{isTamilNaduState(state) && <label>{t('District')}<select value={district} onChange={(event) => setDistrict(event.target.value)} required><option value="">{t('Select your district')}</option>{tamilNaduDistricts.map((districtName) => <option key={districtName} value={districtName}>{districtName}</option>)}</select></label>}<label>{t('Phone number')}<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label className="full-field">{t('Address')}<textarea value={address} onChange={(event) => setAddress(event.target.value)} /></label><label>GSTIN<input value={gstin} onChange={(event) => setGstin(event.target.value)} /></label></div></section>
     <section className="invoice-studio-section"><div><h2>{t('Invoice design studio')}</h2><p className="settings-help">{t('Customize how future invoices look. Business details come from your profile above.')}</p></div>
       <div className="invoice-studio-grid">
         <div className="invoice-studio-controls">
           <label>Primary color<input type="color" value={invoiceDesign.primaryColor} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, primaryColor: event.target.value })} /></label>
           <label>Accent color<input type="color" value={invoiceDesign.accentColor} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, accentColor: event.target.value })} /></label>
+          <label className="full-field">{t('Invoice output')}<select value={invoiceDesign.printMode} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, printMode: event.target.value as InvoiceDesign['printMode'] })}><option value="standard">{t('Standard invoice generator')}</option><option value="thermal">{t('Thermal receipt printer')}</option></select></label>
+          {invoiceDesign.printMode === 'thermal' && <>
+            <label>{t('Thermal paper width')}<select value={invoiceDesign.thermalWidthMm} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, thermalWidthMm: Number(event.target.value) as InvoiceDesign['thermalWidthMm'] })}><option value={58}>58 mm</option><option value={80}>80 mm</option></select></label>
+            <label>{t('Receipt length')}<div className="thermal-length-field"><input type="number" min={100} max={500} step={10} value={invoiceDesign.thermalLengthMm || ''} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, thermalLengthMm: Number(event.target.value) })} onBlur={() => setInvoiceDesign((current) => ({ ...current, thermalLengthMm: Math.min(500, Math.max(100, Math.round(current.thermalLengthMm || 100))) }))} /><span>mm</span></div></label>
+            <p className="invoice-print-help full-field">{t('Pair the Bluetooth printer with your device, then select it in the system print dialog. Custom paper sizes depend on printer-driver support.')}</p>
+          </>}
           <label>Invoice style<select value={invoiceDesign.layout} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, layout: event.target.value as InvoiceDesign['layout'] })}><option value="banner">Color banner</option><option value="classic">Classic stripe</option><option value="minimal">Minimal</option></select></label>
           <label>Invoice title<input value={invoiceDesign.title} maxLength={40} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, title: event.target.value })} placeholder="INVOICE" /></label>
           <label className="full-field">Thank-you message<input value={invoiceDesign.thankYou} maxLength={160} onChange={(event) => setInvoiceDesign({ ...invoiceDesign, thankYou: event.target.value })} /></label>
@@ -997,10 +1015,10 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
           <button type="button" className="button button-primary invoice-save-button" onClick={() => void saveInvoiceDesign()} disabled={invoiceBusy}>{invoiceBusy ? t('Saving design…') : t('Save invoice design')} <Check size={15} /></button>
           {invoiceMessage && <div className={invoiceMessage.includes('saved') ? 'form-message form-success' : 'form-message form-error'} role="status">{invoiceMessage}</div>}
         </div>
-        <article className={`invoice-preview invoice-layout-${invoiceDesign.layout} invoice-studio-preview`} style={invoicePreviewStyle}>
+        <article className={`invoice-preview invoice-layout-${invoiceDesign.layout} invoice-studio-preview${invoiceDesign.printMode === 'thermal' ? ' invoice-thermal' : ''}`} style={{ ...invoicePreviewStyle, '--thermal-width-mm': `${invoiceDesign.thermalWidthMm}mm` } as CSSProperties}>
           <header className="invoice-preview-head"><div className="invoice-shop-mark">{name.slice(0, 1).toUpperCase() || 'S'}</div><div className="invoice-shop-details"><strong>{name || 'Your business'}</strong>{address && <span>{address}</span>}{phone && <span>{phone}</span>}{invoiceDesign.showGst && gstin && <span>GSTIN: {gstin}</span>}</div><div className="invoice-number"><span>{invoiceDesign.title || 'INVOICE'}</span><strong>INV-0001</strong><small>{new Date().toLocaleDateString('en-IN')}</small></div></header>
           {invoiceDesign.showCustomer && <section className="invoice-customer"><span>BILLED TO</span><strong>Sample customer</strong><small>98765 43210</small></section>}
-          <div className="invoice-table-scroll"><table className="invoice-items-table"><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Tax</th><th>Amount</th></tr></thead><tbody><tr><td><strong>Sample product</strong><small>1 unit</small></td><td>1</td><td>₹100.00</td><td>0%</td><td>₹100.00</td></tr></tbody></table></div>
+          <div className="invoice-table-scroll"><table className="invoice-items-table"><thead>{invoiceDesign.printMode === 'thermal' ? <tr><th>Item</th><th>Qty</th><th>Amount</th></tr> : <tr><th>Item</th><th>Qty</th><th>Rate</th><th>Tax</th><th>Amount</th></tr>}</thead><tbody><tr><td><strong>Sample product</strong><small>{invoiceDesign.printMode === 'thermal' ? '₹100.00 each · Tax 0%' : '1 unit'}</small></td><td>1</td>{invoiceDesign.printMode !== 'thermal' && <><td>₹100.00</td><td>0%</td></>}<td>₹100.00</td></tr></tbody></table></div>
           <section className="invoice-totals"><div><span>Subtotal</span><strong>₹100.00</strong></div><div><span>Tax</span><strong>₹0.00</strong></div><div className="invoice-grand-total"><span>Total payable</span><strong>₹100.00</strong></div></section>
           <footer className="invoice-preview-footer">{invoiceDesign.thankYou || 'Thank you for your business.'}{invoiceDesign.terms && <small>{invoiceDesign.terms}</small>}</footer>
         </article>

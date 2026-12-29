@@ -267,6 +267,9 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
   const { language, t } = useLanguage()
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
+  const [customerSuggestions, setCustomerSuggestions] = useState<Array<{ id: string; name: string | null; phone: string }>>([])
+  const [selectedCustomerPhone, setSelectedCustomerPhone] = useState('')
+  const [customerLookupError, setCustomerLookupError] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'upi' | 'card' | 'bank'>('cash')
   const [cashReceived, setCashReceived] = useState('')
   const [paymentReference, setPaymentReference] = useState('')
@@ -329,6 +332,47 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
     })
     return () => { active = false }
   }, [businessId])
+
+  useEffect(() => {
+    let active = true
+    const client = supabase
+    const phoneDigits = customerPhone.replace(/\D/g, '')
+    if (!client || phoneDigits.length < 3 || customerPhone === selectedCustomerPhone) {
+      setCustomerSuggestions([])
+      setCustomerLookupError('')
+      return
+    }
+
+    const timeout = window.setTimeout(async () => {
+      const searchPattern = `%${phoneDigits.split('').join('%')}%`
+      const { data, error: lookupError } = await client
+        .from('customers')
+        .select('id,name,phone')
+        .eq('business_id', businessId)
+        .ilike('phone', searchPattern)
+        .limit(8)
+      if (!active) return
+      if (lookupError) {
+        setCustomerSuggestions([])
+        setCustomerLookupError(lookupError.message)
+        return
+      }
+
+      const matches = data ?? []
+      matches.sort((a, b) => {
+        const aStartsWithQuery = a.phone.replace(/\D/g, '').startsWith(phoneDigits)
+        const bStartsWithQuery = b.phone.replace(/\D/g, '').startsWith(phoneDigits)
+        return Number(bStartsWithQuery) - Number(aStartsWithQuery)
+      })
+      setCustomerLookupError('')
+      setCustomerSuggestions(matches)
+    }, 250)
+
+    return () => {
+      active = false
+      window.clearTimeout(timeout)
+    }
+  }, [businessId, customerPhone, selectedCustomerPhone])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -440,6 +484,47 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
     if (data) downloadInvoicePdf(data)
   }
 
+  function printInvoice() {
+    if (!completed) return
+    const invoice = document.querySelector<HTMLElement>('.invoice-layer .invoice-preview')
+    if (!invoice) {
+      setShareMessage('Could not find the invoice to print. Close the preview and open it again.')
+      return
+    }
+
+    const frame = document.createElement('iframe')
+    frame.title = 'Invoice print document'
+    frame.setAttribute('aria-hidden', 'true')
+    frame.style.position = 'fixed'
+    frame.style.right = '0'
+    frame.style.bottom = '0'
+    frame.style.width = '0'
+    frame.style.height = '0'
+    frame.style.border = '0'
+
+    const styleSheets = Array.from(document.head.querySelectorAll('style, link[rel="stylesheet"]'))
+      .map((styleSheet) => styleSheet.outerHTML)
+      .join('')
+    const pageSize = completed.design.printMode === 'thermal'
+      ? `${completed.design.thermalWidthMm}mm ${completed.design.thermalLengthMm}mm`
+      : 'auto'
+    const pageMargin = completed.design.printMode === 'thermal' ? '0' : '10mm'
+    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><base href="${document.baseURI}">${styleSheets}<style>@page{size:${pageSize};margin:${pageMargin}}html,body{margin:0;min-height:0}</style></head><body>${invoice.outerHTML}</body></html>`
+    frame.onload = () => {
+      const printWindow = frame.contentWindow
+      if (!printWindow) {
+        frame.remove()
+        setShareMessage('Could not open the invoice print dialog. Please try again.')
+        return
+      }
+      const cleanup = () => frame.remove()
+      printWindow.addEventListener('afterprint', cleanup, { once: true })
+      printWindow.focus()
+      printWindow.print()
+    }
+    document.body.appendChild(frame)
+  }
+
   async function shareInvoiceOnWhatsApp() {
     const data = getInvoicePdfData()
     if (!completed || !data) return
@@ -510,7 +595,7 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
               <div className="sale-complete-total"><span>{t('Total payable')}</span><strong>{formatCurrency(completed.total, language)}</strong></div>
               <div className="sale-complete-meta"><span>{t('Payment method')}</span><strong>{completed.paymentMethod.replace('_', ' ').toUpperCase()}</strong></div>
               <div className="sale-complete-meta"><span>{t('Payment status')}</span><strong>{completed.paymentStatus === 'pending' ? t('Pending') : t('Paid')}</strong></div>
-              <button className="button button-primary sale-generate-invoice" onClick={() => setInvoiceGenerated(true)}><FileText size={16} /> {t('Generate invoice')}</button>
+              <button className="button button-primary sale-generate-invoice" onClick={() => setInvoiceGenerated(true)}><FileText size={16} /> {completed.design.printMode === 'thermal' ? t('Generate thermal receipt') : t('Generate invoice')}</button>
               <button className="button button-secondary sale-done-button" onClick={onClose}>{t('Done')}</button>
             </div>
           </aside>
@@ -528,10 +613,10 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
         <aside className="checkout-drawer invoice-drawer">
           <header className="drawer-header"><div><p className="eyebrow muted">BILL CREATED</p><h2>{t('Invoice preview')}</h2></div><button className="icon-button" onClick={onClose} aria-label={t('Close invoice')}><X size={18} /></button></header>
           <div className="invoice-preview-wrap">
-            <article className={`invoice-preview invoice-layout-${design.layout}`} style={invoiceStyle}>
+            <article className={`invoice-preview invoice-layout-${design.layout}${design.printMode === 'thermal' ? ' invoice-thermal' : ''}`} style={{ ...invoiceStyle, '--thermal-width-mm': `${design.thermalWidthMm}mm` } as CSSProperties}>
               <header className="invoice-preview-head"><div className="invoice-shop-mark">{completed.business.logo_url ? <img src={completed.business.logo_url} alt="" /> : completed.business.name.slice(0, 1).toUpperCase()}</div><div className="invoice-shop-details"><strong>{completed.business.name}</strong>{completed.business.address && <span>{completed.business.address}</span>}{completed.business.phone && <span>{completed.business.phone}</span>}{design.showGst && completed.business.gstin && <span>GSTIN: {completed.business.gstin}</span>}</div><div className="invoice-number"><span>{design.title}</span><strong>{completed.invoiceNumber}</strong><small>{new Date(completed.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</small></div></header>
               {design.showCustomer && <section className="invoice-customer"><span>BILLED TO</span><strong>{completed.customerName || 'Walk-in customer'}</strong>{completed.customerPhone && <small>{completed.customerPhone}</small>}</section>}
-              <div className="invoice-table-scroll"><table className="invoice-items-table"><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Tax</th><th>Amount</th></tr></thead><tbody>{completed.items.map((item, index) => <tr key={`${item.product_name}-${index}`}><td><strong>{item.product_name}</strong>{item.variant_name && <small>{item.variant_name}</small>}{item.sku && <small>SKU {item.sku}</small>}{item.discount_amount > 0 && <small>Discount {formatCurrency(item.discount_amount, language)}</small>}</td><td>{item.quantity}</td><td>{formatCurrency(item.unit_price, language)}</td><td>{item.tax_rate}%</td><td>{formatCurrency(item.line_total, language)}</td></tr>)}</tbody></table></div>
+              <div className="invoice-table-scroll"><table className="invoice-items-table"><thead>{design.printMode === 'thermal' ? <tr><th>Item</th><th>Qty</th><th>Amount</th></tr> : <tr><th>Item</th><th>Qty</th><th>Rate</th><th>Tax</th><th>Amount</th></tr>}</thead><tbody>{completed.items.map((item, index) => <tr key={`${item.product_name}-${index}`}><td><strong>{item.product_name}</strong>{item.variant_name && <small>{item.variant_name}</small>}{design.printMode === 'thermal' && <small>{formatCurrency(item.unit_price, language)} each · Tax {item.tax_rate}%</small>}{item.sku && design.printMode !== 'thermal' && <small>SKU {item.sku}</small>}{item.discount_amount > 0 && <small>Discount {formatCurrency(item.discount_amount, language)}</small>}</td><td>{item.quantity}</td>{design.printMode !== 'thermal' && <><td>{formatCurrency(item.unit_price, language)}</td><td>{item.tax_rate}%</td></>}<td>{formatCurrency(item.line_total, language)}</td></tr>)}</tbody></table></div>
               <section className="invoice-totals"><div><span>Subtotal</span><strong>{formatCurrency(completed.subtotal, language)}</strong></div>{completed.discount > 0 && <div className="invoice-discount"><span>Discount</span><strong>− {formatCurrency(completed.discount, language)}</strong></div>}<div><span>Tax</span><strong>{formatCurrency(completed.tax, language)}</strong></div><div className="invoice-grand-total"><span>Total payable</span><strong>{formatCurrency(completed.total, language)}</strong></div></section>
               <section className="invoice-payment"><span>PAYMENT</span><strong>{completed.paymentMethod.replace('_', ' ').toUpperCase()}</strong><small className={completed.paymentStatus === 'pending' ? 'payment-pending' : 'payment-paid'}>{completed.paymentStatus === 'pending' ? 'Awaiting provider confirmation' : 'Payment recorded'}</small>{completed.paymentMethod === 'cash' && <><div><span>Cash received</span><b>{formatCurrency(completed.amountReceived, language)}</b></div>{completed.change > 0 && <div><span>Change returned</span><b>{formatCurrency(completed.change, language)}</b></div>}</>}</section>
               <footer className="invoice-preview-footer">{design.thankYou}{design.terms && <small>{design.terms}</small>}</footer>
@@ -541,7 +626,7 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
             <p>Share the invoice PDF from the device share sheet, choose WhatsApp, then select the customer. If file sharing is unavailable, the customer’s chat opens and the PDF downloads for manual attachment.</p>
             {shareMessage && <p role="status">{shareMessage}</p>}
           </div>
-          <footer className="checkout-footer invoice-actions"><button className="button button-secondary" onClick={() => window.print()}><Printer size={15} /> {t('Print')}</button><button className="button button-whatsapp" onClick={() => void shareInvoiceOnWhatsApp()} disabled={sharingInvoice}><MessageCircle size={15} /> {sharingInvoice ? t('Sharing…') : t('WhatsApp')}</button><button className="button button-primary" onClick={downloadInvoice}>{t('Download PDF')} <ArrowRight size={15} /></button></footer>
+          <footer className="checkout-footer invoice-actions"><button className="button button-secondary" onClick={printInvoice}><Printer size={15} /> {design.printMode === 'thermal' ? t('Print receipt') : t('Print')}</button><button className="button button-whatsapp" onClick={() => void shareInvoiceOnWhatsApp()} disabled={sharingInvoice}><MessageCircle size={15} /> {sharingInvoice ? t('Sharing…') : t('WhatsApp')}</button><button className="button button-primary" onClick={downloadInvoice}>{t('Download PDF')} <ArrowRight size={15} /></button></footer>
         </aside>
       </div>
     )
@@ -554,7 +639,12 @@ function CheckoutPage({ businessId, businessName, onClose }: { businessId: strin
         <header className="drawer-header"><div><p className="eyebrow muted">{t('CHECKOUT')}</p><h2>{t('Complete the payment')}</h2></div><button className="icon-button" onClick={onClose} aria-label={t('Close checkout')}><X size={18} /></button></header>
         <form id="checkout-submit" className="checkout-form" onSubmit={submit}>
           {error && <div className="form-message form-error checkout-error">{error}</div>}
-          <section className="checkout-section"><h3>{t('Customer details')}</h3><div className="walk-in-row"><button type="button" className="walk-in-button active"><Check size={13} /> {t('Walk-in customer')}</button><span>{t('Customer details are optional')}</span></div><div className="checkout-fields"><label>{t('Mobile number')}<input inputMode="tel" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="+91 98765 43210" /></label><label>{t('Customer name')}<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder={t('Optional')} /></label></div></section>
+          <section className="checkout-section"><h3>{t('Customer details')}</h3><div className="walk-in-row"><button type="button" className="walk-in-button active"><Check size={13} /> {t('Walk-in customer')}</button><span>{t('Customer details are optional')}</span></div><div className="checkout-fields">
+            <label>{t('Mobile number')}<div className="customer-phone-field"><input inputMode="tel" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={customerSuggestions.length > 0} aria-controls="saved-customer-suggestions" value={customerPhone} onChange={(event) => { const nextPhone = event.target.value; setCustomerPhone(nextPhone); if (selectedCustomerPhone && nextPhone !== selectedCustomerPhone) { setSelectedCustomerPhone(''); setCustomerName('') } }} placeholder="+91 98765 43210" />
+              {customerSuggestions.length > 0 && <div className="customer-suggestions" id="saved-customer-suggestions" role="listbox" aria-label={t('Saved customers')}>{customerSuggestions.map((customer) => <button key={customer.id} type="button" role="option" aria-selected="false" onClick={() => { setCustomerPhone(customer.phone); setCustomerName(customer.name ?? ''); setSelectedCustomerPhone(customer.phone); setCustomerSuggestions([]) }}><strong>{customer.phone}</strong>{customer.name && <small>{customer.name}</small>}</button>)}</div>}
+            </div>{customerLookupError && <small className="customer-lookup-error" role="status">{t('Could not search saved customers')}: {customerLookupError}</small>}</label>
+            <label>{t('Customer name')}<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder={t('Optional')} /></label>
+          </div></section>
           <section className="checkout-section"><h3>{t('Payment method')}</h3><div className="payment-options"><PaymentOption active={paymentMethod === 'cash'} icon={<Banknote size={19} />} title={t('Cash')} subtitle={t('Pay at counter')} onClick={() => setPaymentMethod('cash')} /><PaymentOption active={paymentMethod === 'upi'} icon={<Smartphone size={19} />} title={t('UPI')} subtitle={t('QR or app')} onClick={() => setPaymentMethod('upi')} /><PaymentOption active={paymentMethod === 'card'} icon={<WalletCards size={19} />} title={t('Card')} subtitle={t('Debit or credit')} onClick={() => setPaymentMethod('card')} /><PaymentOption active={paymentMethod === 'bank'} icon={<Banknote size={19} />} title={t('Bank')} subtitle={t('Transfer')} onClick={() => setPaymentMethod('bank')} /></div></section>
           {paymentMethod === 'cash' && <section className="cash-section"><div><span>{t('Amount payable')}</span><strong>{formatCurrency(total, language)}</strong></div><label>{t('Cash received')}<input type="number" min={total} step="0.01" value={cashReceived} onChange={(event) => setCashReceived(event.target.value)} placeholder={total.toFixed(2)} /></label><div className={balance >= 0 ? 'change-box positive' : 'change-box'}><span>{t('Balance to return')}</span><strong>{formatCurrency(Math.max(0, balance), language)}</strong></div></section>}
           {paymentMethod === 'upi' && <div className="upi-confirmation">

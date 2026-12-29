@@ -37,7 +37,7 @@ export default function SuperAdminCharts({ shops, onDistrictSelect }: { shops: S
   return (
     <section className="platform-insights" aria-label="Platform insights">
       <article className="platform-insight-card">
-        <header><div><h2>Shops by district</h2><p>Select a district segment to filter the shop list.</p></div></header>
+        <header><div><h2>Shops by district / state</h2><p>Select a location to filter the shop list.</p></div></header>
         {districtTotals.length === 0 ? <div className="platform-insight-empty">District insights will appear when shops are registered.</div> : <div className="platform-district-chart">
           <ResponsiveContainer width="48%" height={220}>
             <PieChart>

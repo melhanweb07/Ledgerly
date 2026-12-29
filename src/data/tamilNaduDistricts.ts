@@ -38,3 +38,7 @@ export const tamilNaduDistricts = [
   'Viluppuram',
   'Virudhunagar',
 ] as const
+
+export function isTamilNaduState(state: string) {
+  return state.trim().toLowerCase().replace(/[\s-]+/g, '') === 'tamilnadu'
+}

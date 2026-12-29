@@ -74,11 +74,10 @@ export default function SuperAdminPage() {
 
   const visibleShops = useMemo(() => {
     const term = search.trim().toLowerCase()
-    if (!term) return shops
     return shops.filter((shop) =>
       (!districtFilter || shop.district === districtFilter) &&
-      [shop.shop_name, shop.business_type, shop.owner_name, shop.owner_email, shop.district, shop.phone, shop.address, subscriptionState(shop.subscription_expires_at).label]
-        .some((value) => value?.toLowerCase().includes(term)))
+      (!term || [shop.shop_name, shop.business_type, shop.owner_name, shop.owner_email, shop.district, shop.phone, shop.address, subscriptionState(shop.subscription_expires_at).label]
+        .some((value) => value?.toLowerCase().includes(term))))
   }, [shops, search, districtFilter])
 
   const productCount = shops.reduce((sum, shop) => sum + Number(shop.product_count), 0)
@@ -106,10 +105,10 @@ export default function SuperAdminPage() {
       </section>
       <Suspense fallback={<div className="platform-insight-empty">Loading platform insights…</div>}><SuperAdminCharts shops={shops} onDistrictSelect={setDistrictFilter} /></Suspense>
       <div className="module-toolbar platform-admin-filters">
-        <div className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search shop, owner, district, or status" /></div>
-        <label className="platform-district-filter">District<select value={districtFilter} onChange={(event) => setDistrictFilter(event.target.value)}><option value="">All districts</option>{Array.from(new Set(shops.map((shop) => shop.district).filter((district): district is string => Boolean(district)))).sort().map((district) => <option value={district} key={district}>{district}</option>)}</select></label>
+        <div className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search shop, owner, district, state, or status" /></div>
+        <label className="platform-district-filter">District / state<select value={districtFilter} onChange={(event) => setDistrictFilter(event.target.value)}><option value="">All districts / states</option>{Array.from(new Set(shops.map((shop) => shop.district).filter((district): district is string => Boolean(district)))).sort().map((district) => <option value={district} key={district}>{district}</option>)}</select></label>
       </div>
-      <div className="data-card platform-shops-table"><table><thead><tr><th>Shop</th><th>Shop owner</th><th>District</th><th>Products</th><th>Invoices created</th><th>Orders received</th><th>Date joined</th><th>Subscription</th><th>Status</th></tr></thead><tbody>
+      <div className="data-card platform-shops-table"><table><thead><tr><th>Shop</th><th>Shop owner</th><th>District / state</th><th>Products</th><th>Invoices created</th><th>Orders received</th><th>Date joined</th><th>Subscription</th><th>Status</th></tr></thead><tbody>
         {visibleShops.length === 0
           ? <tr><td colSpan={9}><div className="table-empty"><Building2 size={24} /><strong>{shops.length ? 'No shops match your filters' : 'No shops registered yet'}</strong></div></td></tr>
           : visibleShops.map((shop) => {

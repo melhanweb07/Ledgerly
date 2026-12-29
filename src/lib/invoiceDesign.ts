@@ -1,4 +1,5 @@
 export type InvoiceLayout = 'banner' | 'classic' | 'minimal'
+export type InvoicePrintMode = 'standard' | 'thermal'
 
 export type InvoiceDesign = {
   primaryColor: string
@@ -9,6 +10,9 @@ export type InvoiceDesign = {
   terms: string
   showCustomer: boolean
   showGst: boolean
+  printMode: InvoicePrintMode
+  thermalWidthMm: 58 | 80
+  thermalLengthMm: number
 }
 
 export const DEFAULT_INVOICE_DESIGN: InvoiceDesign = {
@@ -20,6 +24,9 @@ export const DEFAULT_INVOICE_DESIGN: InvoiceDesign = {
   terms: '',
   showCustomer: true,
   showGst: true,
+  printMode: 'standard',
+  thermalWidthMm: 80,
+  thermalLengthMm: 200,
 }
 
 const isHexColor = (value: unknown): value is string =>
@@ -28,6 +35,9 @@ const isHexColor = (value: unknown): value is string =>
 export function parseInvoiceDesign(value: unknown): InvoiceDesign {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return DEFAULT_INVOICE_DESIGN
   const design = value as Partial<InvoiceDesign>
+  const thermalLengthMm = typeof design.thermalLengthMm === 'number' && Number.isFinite(design.thermalLengthMm)
+    ? Math.min(500, Math.max(100, Math.round(design.thermalLengthMm)))
+    : DEFAULT_INVOICE_DESIGN.thermalLengthMm
   return {
     primaryColor: isHexColor(design.primaryColor) ? design.primaryColor : DEFAULT_INVOICE_DESIGN.primaryColor,
     accentColor: isHexColor(design.accentColor) ? design.accentColor : DEFAULT_INVOICE_DESIGN.accentColor,
@@ -37,5 +47,8 @@ export function parseInvoiceDesign(value: unknown): InvoiceDesign {
     terms: typeof design.terms === 'string' ? design.terms.slice(0, 500) : '',
     showCustomer: typeof design.showCustomer === 'boolean' ? design.showCustomer : true,
     showGst: typeof design.showGst === 'boolean' ? design.showGst : true,
+    printMode: design.printMode === 'thermal' ? 'thermal' : 'standard',
+    thermalWidthMm: design.thermalWidthMm === 58 ? 58 : 80,
+    thermalLengthMm,
   }
 }
