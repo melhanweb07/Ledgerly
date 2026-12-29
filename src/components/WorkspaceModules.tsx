@@ -8,11 +8,11 @@ import { supabase } from '../lib/supabase'
 import { createInvoicePdfBlob, downloadInvoicePdf, type InvoiceLine, type InvoicePdfData } from '../lib/invoicePdf'
 import { DEFAULT_INVOICE_DESIGN, parseInvoiceDesign, type InvoiceDesign } from '../lib/invoiceDesign'
 import { localeForLanguage, useLanguage } from '../i18n/LanguageContext'
-import { productImageCatalog, productImageCategories } from '../data/productImageCatalog'
+import { getProductImageCatalogForBusinessType } from '../data/productImageCatalog'
 import { isTamilNaduState, tamilNaduDistricts } from '../data/tamilNaduDistricts'
 import ProductImageAttribution from './ProductImageAttribution'
 
-export type ModuleProps = { businessId: string; businessName: string }
+export type ModuleProps = { businessId: string; businessName: string; businessType?: string }
 
 type VariantDraft = {
   id: string | null
@@ -34,7 +34,7 @@ const money = (value: number, language: 'en' | 'hi' | 'ta' = 'en') => new Intl.N
   style: 'currency', currency: 'INR', maximumFractionDigits: 2,
 }).format(value)
 
-export function ProductsPage({ businessId }: ModuleProps) {
+export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProps) {
   const { language, t } = useLanguage()
   type Product = {
     id: string; name: string; sku: string | null; selling_price: number;
@@ -60,6 +60,9 @@ export function ProductsPage({ businessId }: ModuleProps) {
   const [selectedCategoryId, setSelectedCategoryId] = useState('')
   const [categoryBusy, setCategoryBusy] = useState(false)
   const [categoryError, setCategoryError] = useState('')
+  const [resolvedBusinessType, setResolvedBusinessType] = useState(businessType)
+  const imageCatalog = getProductImageCatalogForBusinessType(resolvedBusinessType)
+  const imageCategories = [...new Set(imageCatalog.map((image) => image.category))]
 
   async function load() {
     if (!supabase) return
@@ -77,6 +80,17 @@ export function ProductsPage({ businessId }: ModuleProps) {
   }
 
   useEffect(() => { void load() }, [businessId])
+  useEffect(() => {
+    if (!supabase) return
+    void supabase.from('businesses').select('business_type').eq('id', businessId).maybeSingle()
+      .then(({ data, error }) => {
+        if (error) {
+          setError(error.message)
+          return
+        }
+        setResolvedBusinessType(data?.business_type ?? businessType)
+      })
+  }, [businessId, businessType])
 
   async function openEditor(product?: Product) {
     setError('')
@@ -297,7 +311,7 @@ export function ProductsPage({ businessId }: ModuleProps) {
           <label>{t('Product name')}<input name="name" defaultValue={editing?.name} maxLength={160} required /></label>
           <label>Category<div className="category-select-row"><select name="category" value={selectedCategoryId} onChange={(event) => setSelectedCategoryId(event.target.value)}><option value="">Uncategorized</option>{categories.map((category) => <option value={category.id} key={category.id} disabled={!category.is_active}>{category.name}{category.is_active ? '' : ' (archived)'}</option>)}</select><button type="button" className="inline-add-category" onClick={() => { setCategoryError(''); setCategoryManager(true) }} title="Add a category"><Plus size={15} /></button></div></label>
           <label>GST / tax %<input name="tax_rate" type="number" min="0" max="100" step="0.01" defaultValue={editing?.tax_rate ?? 0} /></label>
-          <label className="product-image-picker">Product image<select value={selectedImageUrl} onChange={(event) => setSelectedImageUrl(event.target.value)}><option value="">No image</option>{productImageCategories.map((category) => <optgroup label={category} key={category}>{productImageCatalog.filter((image) => image.category === category).map((image) => <option value={image.url} key={image.name}>{image.name}{image.isReferenceImage ? ' · reference image' : ''}</option>)}</optgroup>)}<optgroup label="General images">{productImageCatalog.filter((image) => image.category === 'General images').map((image) => <option value={image.url} key={image.name}>{image.name}</option>)}</optgroup></select><small>Choose a saved catalog image or leave empty for no image.</small></label>
+          <label className="product-image-picker">Product image<select value={selectedImageUrl} onChange={(event) => setSelectedImageUrl(event.target.value)}><option value="">No image</option>{imageCategories.map((category) => <optgroup label={category} key={category}>{imageCatalog.filter((image) => image.category === category).map((image) => <option value={image.url} key={image.name}>{image.name}{image.isReferenceImage ? ' · reference image' : ''}</option>)}</optgroup>)}</select><small>Choose a saved catalog image or leave empty for no image.</small></label>
           {selectedImageUrl && <div className="product-image-picker-preview"><img src={selectedImageUrl} alt="Selected product" /><div><span>Image preview</span><ProductImageAttribution imageUrl={selectedImageUrl} /></div></div>}
           <section className="variant-editor">
             <div className="variant-editor-heading"><div><strong>Product variants</strong><span>Add each size or quantity with its own price.</span></div><button type="button" className="button button-secondary" onClick={() => setVariantDrafts((current) => [...current, createVariantDraft()])} disabled={saving}><Plus size={14} /> Add variant</button></div>
@@ -761,10 +775,12 @@ export function ReportsPage({ businessId }: ModuleProps) {
   }}><Download size={15} /> {t('Export CSV')}</button></div>{loading ? <div className="table-loading">{t('Loading reports…')}</div> : <><div className="report-grid"><article><span>{t('Gross sales')}</span><strong>{money(gross, language)}</strong></article><article><span>{t('Discounts')}</span><strong>{money(discounts, language)}</strong></article><article><span>{t('Tax collected')}</span><strong>{money(taxes, language)}</strong></article><article><span>{t('Net revenue')}</span><strong>{money(net, language)}</strong></article></div><div className="report-chart-card"><header><div><h2>{t('Sales by invoice')}</h2><p>{t('Recorded transaction values')}</p></div><BarChart3 size={18} /></header><div className="simple-bars">{invoices.slice(-12).map((invoice, index) => <div key={index}><span style={{ height: `${Math.max(8, Number(invoice.grand_total) / Math.max(...invoices.map((entry) => Number(entry.grand_total)), 1) * 100)}%` }} /><small>{new Date(invoice.created_at).getDate()}</small></div>)}</div></div></>}</div>
 }
 
-export function SettingsPage({ businessId, businessName }: ModuleProps) {
+export function SettingsPage({ businessId, businessName, businessType = 'retail' }: ModuleProps) {
   const { t } = useLanguage()
   const [activeSettingsSection, setActiveSettingsSection] = useState('settings-business-profile')
   const [name, setName] = useState(businessName)
+  const [shopBusinessType, setShopBusinessType] = useState(businessType)
+  const [customBusinessType, setCustomBusinessType] = useState('')
   const [address, setAddress] = useState('')
   const [state, setState] = useState('')
   const [district, setDistrict] = useState('')
@@ -798,9 +814,11 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
 
   useEffect(() => {
     if (!supabase) return
-    void supabase.from('businesses').select('name,address,state,district,phone,gstin,share_description,share_image_url,share_enabled').eq('id', businessId).maybeSingle().then(({ data }) => {
+    void supabase.from('businesses').select('name,business_type,custom_business_type,address,state,district,phone,gstin,share_description,share_image_url,share_enabled').eq('id', businessId).maybeSingle().then(({ data }) => {
       if (data) {
         setName(data.name)
+        setShopBusinessType(data.custom_business_type ? 'custom' : data.business_type ?? businessType)
+        setCustomBusinessType(data.custom_business_type ?? '')
         setAddress(data.address ?? '')
         setState(data.state ?? (data.district ? 'Tamil Nadu' : ''))
         setDistrict(data.district ?? '')
@@ -853,6 +871,10 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
     event.preventDefault()
     if (!supabase) return
     const tamilNadu = isTamilNaduState(state)
+    if (shopBusinessType === 'custom' && !customBusinessType.trim()) {
+      setMessage('Describe your business type.')
+      return
+    }
     if (tamilNadu && !district) {
       setMessage('Select your district.')
       return
@@ -877,7 +899,9 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
       imageUrl = publicUrl.publicUrl
     }
     const { error } = await supabase.from('businesses').update({
-      name, address, state: tamilNadu ? 'Tamil Nadu' : state.trim(), district: tamilNadu ? district : null, phone, gstin,
+      name, business_type: shopBusinessType === 'custom' ? 'other' : shopBusinessType,
+      custom_business_type: shopBusinessType === 'custom' ? customBusinessType.trim() : null,
+      address, state: tamilNadu ? 'Tamil Nadu' : state.trim(), district: tamilNadu ? district : null, phone, gstin,
       share_description: shareDescription.trim() || null,
       share_image_url: imageUrl,
       logo_url: imageUrl,
@@ -1022,7 +1046,7 @@ export function SettingsPage({ businessId, businessName }: ModuleProps) {
       ].map(([id, label]) => <a key={id} href={`#${id}`} className={activeSettingsSection === id ? 'settings-nav-active' : ''} aria-current={activeSettingsSection === id ? 'location' : undefined}>{label}</a>)}
     </nav>
     <form className="settings-card" onSubmit={save}>
-    <section className="settings-section" id="settings-business-profile"><h2>{t('Business profile')}</h2><div className="settings-grid"><label>{t('Business name')}<input value={name} onChange={(event) => { setName(event.target.value); setShareSettingsSaved(false) }} required /></label><label>{t('State')}<input value={state} onChange={(event) => { setState(event.target.value); if (!isTamilNaduState(event.target.value)) setDistrict('') }} placeholder={t('Enter your state')} required maxLength={100} /></label>{isTamilNaduState(state) && <label>{t('District')}<select value={district} onChange={(event) => setDistrict(event.target.value)} required><option value="">{t('Select your district')}</option>{tamilNaduDistricts.map((districtName) => <option key={districtName} value={districtName}>{districtName}</option>)}</select></label>}<label>{t('Phone number')}<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label className="full-field">{t('Address')}<textarea value={address} onChange={(event) => setAddress(event.target.value)} /></label><label>GSTIN<input value={gstin} onChange={(event) => setGstin(event.target.value)} /></label></div></section>
+    <section className="settings-section" id="settings-business-profile"><h2>{t('Business profile')}</h2><div className="settings-grid"><label>{t('Business name')}<input value={name} onChange={(event) => { setName(event.target.value); setShareSettingsSaved(false) }} required /></label><label>{t('Business type')}<select value={shopBusinessType} onChange={(event) => setShopBusinessType(event.target.value)}><option value="retail">General retail</option><option value="grocery">Grocery & supermarket</option><option value="chicken">Chicken shop</option><option value="clothing">Clothing & fashion</option><option value="restaurant">Restaurant & café</option><option value="bakery">Bakery</option><option value="electronics">Electronics</option><option value="hardware">Hardware</option><option value="pharmacy">Pharmacy</option><option value="stationery">Stationery</option><option value="other">Other</option><option value="custom">Custom</option></select></label>{shopBusinessType === 'custom' && <label>{t('Describe your business')}<input value={customBusinessType} onChange={(event) => setCustomBusinessType(event.target.value)} placeholder="e.g. Pet supplies, mobile accessories" required maxLength={100} /></label>}<label>{t('State')}<input value={state} onChange={(event) => { setState(event.target.value); if (!isTamilNaduState(event.target.value)) setDistrict('') }} placeholder={t('Enter your state')} required maxLength={100} /></label>{isTamilNaduState(state) && <label>{t('District')}<select value={district} onChange={(event) => setDistrict(event.target.value)} required><option value="">{t('Select your district')}</option>{tamilNaduDistricts.map((districtName) => <option key={districtName} value={districtName}>{districtName}</option>)}</select></label>}<label>{t('Phone number')}<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label className="full-field">{t('Address')}<textarea value={address} onChange={(event) => setAddress(event.target.value)} /></label><label>GSTIN<input value={gstin} onChange={(event) => setGstin(event.target.value)} /></label></div></section>
     <section className="invoice-studio-section settings-section" id="settings-invoice"><div><h2>{t('Invoice settings')}</h2><p className="settings-help">{t('Customize how future invoices look. Business details come from your profile above.')}</p></div>
       <div className="invoice-studio-grid">
         <div className="invoice-studio-controls">

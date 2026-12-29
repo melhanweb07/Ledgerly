@@ -1,4 +1,5 @@
 import { groceryProductImages } from './groceryProductImages'
+import { chickenProductImages } from './chickenProductImages'
 
 export type ProductImageAttribution = {
   title: string
@@ -40,10 +41,22 @@ const generalImageCatalog: ProductImageCatalogEntry[] = [
 
 export const productImageCatalog: ProductImageCatalogEntry[] = [
   ...groceryCatalog,
+  ...chickenProductImages,
   ...generalImageCatalog,
 ]
 
-export const productImageCategories = [...new Set(groceryCatalog.map((image) => image.category))]
+export const productImageCategories = [
+  ...new Set([
+    ...groceryCatalog.map((image) => image.category),
+    ...chickenProductImages.map((image) => image.category),
+  ]),
+]
+
+export function getProductImageCatalogForBusinessType(businessType: string): ProductImageCatalogEntry[] {
+  if (businessType === 'grocery') return [...groceryCatalog]
+  if (businessType === 'chicken') return [...chickenProductImages]
+  return productImageCatalog
+}
 
 const productImageAttributionByUrl = new Map<string, ProductImageAttribution>()
 for (const image of groceryCatalog) {

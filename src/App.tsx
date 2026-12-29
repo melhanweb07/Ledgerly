@@ -227,6 +227,7 @@ function SetupPage({ onCreated }: { onCreated: () => void }) {
   const { user } = useAuth()
   const [businessName, setBusinessName] = useState('')
   const [businessType, setBusinessType] = useState('retail')
+  const [customBusinessType, setCustomBusinessType] = useState('')
   const [state, setState] = useState('')
   const [district, setDistrict] = useState('')
   const [busy, setBusy] = useState(false)
@@ -240,11 +241,15 @@ function SetupPage({ onCreated }: { onCreated: () => void }) {
       setError('Select your district.')
       return
     }
+    if (businessType === 'custom' && !customBusinessType.trim()) {
+      setError('Describe your business type.')
+      return
+    }
     setBusy(true)
     setError('')
     const { error: rpcError } = await supabase.rpc('create_business_for_current_user_with_location', {
       business_name: businessName.trim(),
-      business_type: businessType,
+      business_type: businessType === 'custom' ? `custom:${customBusinessType.trim()}` : businessType,
       business_state: tamilNadu ? 'Tamil Nadu' : state.trim(),
       business_district: tamilNadu ? district : null,
     })
@@ -266,7 +271,8 @@ function SetupPage({ onCreated }: { onCreated: () => void }) {
         <p className="form-subtitle">A few details create a private workspace for your business.</p>
         <form className="auth-form" onSubmit={createWorkspace}>
           <label>Business name<input value={businessName} onChange={(event) => setBusinessName(event.target.value)} placeholder="e.g. Green Basket Market" required maxLength={120} /></label>
-          <label>Business type<select value={businessType} onChange={(event) => setBusinessType(event.target.value)}><option value="retail">General retail</option><option value="grocery">Grocery & supermarket</option><option value="clothing">Clothing & fashion</option><option value="restaurant">Restaurant & café</option><option value="bakery">Bakery</option><option value="electronics">Electronics</option><option value="hardware">Hardware</option><option value="pharmacy">Pharmacy</option><option value="stationery">Stationery</option><option value="other">Other</option></select></label>
+          <label>Business type<select value={businessType} onChange={(event) => setBusinessType(event.target.value)}><option value="retail">General retail</option><option value="grocery">Grocery & supermarket</option><option value="chicken">Chicken shop</option><option value="clothing">Clothing & fashion</option><option value="restaurant">Restaurant & café</option><option value="bakery">Bakery</option><option value="electronics">Electronics</option><option value="hardware">Hardware</option><option value="pharmacy">Pharmacy</option><option value="stationery">Stationery</option><option value="other">Other</option><option value="custom">Custom</option></select></label>
+          {businessType === 'custom' && <label>Describe your business<input value={customBusinessType} onChange={(event) => setCustomBusinessType(event.target.value)} placeholder="e.g. Pet supplies, mobile accessories" required maxLength={100} /></label>}
           <label>State<input value={state} onChange={(event) => { setState(event.target.value); if (!isTamilNaduState(event.target.value)) setDistrict('') }} placeholder="Enter your state" required maxLength={100} /></label>
           {isTamilNaduState(state) && <label>District<select value={district} onChange={(event) => setDistrict(event.target.value)} required><option value="">Select your district</option>{tamilNaduDistricts.map((districtName) => <option key={districtName} value={districtName}>{districtName}</option>)}</select></label>}
           {error && <div className="form-message form-error">{error}</div>}
@@ -402,7 +408,7 @@ function Workspace({ member }: { member: Member | null }) {
           : location.pathname === '/app/billing'
             ? <BillingPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} />
             : location.pathname === '/app/products'
-              ? <ProductsPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} />
+              ? <ProductsPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} businessType={member?.businesses?.business_type ?? 'retail'} />
               : location.pathname === '/app/orders'
                 ? <OrdersPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} />
                 : location.pathname === '/app/subscription'
@@ -414,7 +420,7 @@ function Workspace({ member }: { member: Member | null }) {
                   : location.pathname === '/app/reports'
                     ? <ReportsPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} />
                     : location.pathname === '/app/settings'
-                      ? <SettingsPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} />
+                      ? <SettingsPage businessId={member?.business_id ?? ''} businessName={business?.name ?? 'Your business'} businessType={business?.business_type ?? 'retail'} />
                       : <ComingSoonPage title={pageTitle(location.pathname)} />}
         <footer className="workspace-legal-footer">
           <span>© 2026 NammaDukaan</span>
