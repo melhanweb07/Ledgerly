@@ -1194,14 +1194,18 @@ a { color: inherit; text-decoration: none; }
 .landing-pricing > div > p { max-width: 455px; }
 .landing-plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .landing-price-card { padding: 22px; border: 1px solid #e3ece3; border-radius: 15px; background: #fff; box-shadow: 0 12px 34px #284a320d; }
-.landing-price-label { color: #65816a; font-size: 8px; font-weight: 800; letter-spacing: 1px; }
+.landing-price-card-expanded { border-color: #b9d5bf; }
+.landing-price-label { color: #65816a; font-size: 9px; font-weight: 800; letter-spacing: 1px; }
 .landing-price-card > div { display: flex; align-items: baseline; gap: 7px; margin-top: 10px; }
 .landing-price-card > div strong { color: #2c754a; font: 800 34px Manrope,sans-serif; }
-.landing-price-card > div span { color: #879188; font-size: 10px; }
-.landing-price-card > p { margin: 5px 0 16px; color: #838d84; font-size: 9px; }
+.landing-price-card > div span { color: #879188; font-size: 11px; }
+.landing-price-card > p { margin: 5px 0 16px; color: #68766a; font-size: 11px; line-height: 1.5; }
+.landing-price-card ul { display: grid; gap: 10px; min-height: 90px; margin: 0 0 19px; padding: 0; list-style: none; }
+.landing-price-card li { display: flex; align-items: flex-start; gap: 8px; color: #5d6c60; font-size: 10px; line-height: 1.5; }
+.landing-price-card li svg { flex: 0 0 auto; margin-top: 1px; color: #398056; }
 .landing-price-card > .button { width: 100%; justify-content: center; min-height: 41px; }
-.landing-price-card > small { display: flex; align-items: center; gap: 5px; margin-top: 13px; color: #7b877c; font-size: 8px; }
-.landing-price-card > small svg { color: #44845a; }
+.landing-price-card > small { display: block; margin-top: 13px; color: #7b877c; font-size: 9px; line-height: 1.5; }
+.landing-pricing-note { grid-column: 1 / -1; margin: -36px 0 0; color: #77847a; font-size: 11px; line-height: 1.6; }
 .landing-final-cta { display: flex; align-items: center; gap: 17px; max-width: 1080px; margin: 60px auto; padding: 27px 31px; border: 1px solid #dcebdd; border-radius: 16px; background: linear-gradient(110deg, #eff7ef, #f8fbf7); }
 .landing-cta-spark { display: grid; place-items: center; flex: 0 0 48px; height: 48px; border-radius: 14px; color: #fff; background: #398056; }
 .landing-final-cta > div:nth-child(2) { flex: 1; }
@@ -1266,6 +1270,7 @@ a { color: inherit; text-decoration: none; }
   .landing-pricing { grid-template-columns: 1fr; gap: 23px; padding: 53px 20px; }
   .landing-plan-grid { grid-template-columns: 1fr; }
   .landing-price-card { max-width: 420px; }
+  .landing-pricing-note { margin-top: -12px; }
   .landing-final-cta { align-items: flex-start; flex-wrap: wrap; gap: 13px; margin: 37px 16px; padding: 21px; }
   .landing-cta-spark { flex-basis: 40px; height: 40px; }
   .landing-final-cta > div:nth-child(2) { flex-basis: calc(100% - 55px); }
@@ -1584,9 +1589,13 @@ a { color: inherit; text-decoration: none; }
 .landing-steps h3,.landing-feature-grid h3 { color: #e4ede6; }
 .landing-steps p,.landing-feature-grid p { color: #9aa89d; }
 .landing-price-card { border-color: #ffffff18; background: linear-gradient(145deg, #1b281f, #131b16); box-shadow: 0 18px 45px #0004; }
+.landing-price-card-expanded { border-color: #7aaf85; }
 .landing-price-label { color: #a9d9b1; }
 .landing-price-card > div strong { color: #b8e4c1; }
 .landing-price-card > div span,.landing-price-card > p,.landing-price-card > small { color: #9aa89d; }
+.landing-price-card li { color: #b4c0b6; }
+.landing-price-card li svg { color: #83c691; }
+.landing-pricing-note { color: #9aa89d; }
 .landing-final-cta { border-color: #a4d5ad26; background: radial-gradient(ellipse at 10% 40%, #315c3a80, transparent 65%), #17221a; }
 .landing-cta-spark { color: #17301e; background: #b7e5c1; }
 .landing-final-cta h2 { color: #edf4ee; }
