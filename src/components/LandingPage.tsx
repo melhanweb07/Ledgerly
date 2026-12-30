@@ -324,8 +324,11 @@ export default function LandingPage() {
       </section>
 
       <section className="landing-pricing section-anchor" id="pricing">
-        <div><span className="landing-section-kicker">CLEAR, SIMPLE PRICING</span><h2>Start with your catalog.<br /><em>Activate billing when ready.</em></h2><p>Add and manage products for free. An active subscription is required to create invoices and process sales.</p></div>
-        <article className="landing-price-card"><span className="landing-price-label">BILLING ACCESS</span><div><strong>₹299</strong><span>/ 30 days</span></div><p>Manual renewal. No automatic charge.</p><Link className="button button-primary" to="/signup">Create your shop <ArrowRight size={15} /></Link><small><Check size={13} /> Start by setting up your products</small></article>
+        <div><span className="landing-section-kicker">CLEAR, SIMPLE PRICING</span><h2>Choose a plan for your catalog.<br /><em>Activate billing when ready.</em></h2><p>Choose the product limit that fits your shop. Both plans include 30 days of billing access with manual renewal.</p></div>
+        <div className="landing-plan-grid">
+          <article className="landing-price-card"><span className="landing-price-label">UP TO 50 PRODUCTS</span><div><strong>₹299</strong><span>/ month</span></div><p>30 days · Manual renewal</p><Link className="button button-primary" to="/signup">Create your shop <ArrowRight size={15} /></Link><small><Check size={13} /> Billing access after payment</small></article>
+          <article className="landing-price-card"><span className="landing-price-label">UP TO 70 PRODUCTS</span><div><strong>₹370</strong><span>/ month</span></div><p>30 days · Manual renewal</p><Link className="button button-primary" to="/signup">Create your shop <ArrowRight size={15} /></Link><small><Check size={13} /> More room for your catalog</small></article>
+        </div>
       </section>
 
       <section className="landing-final-cta">

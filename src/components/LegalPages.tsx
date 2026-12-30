@@ -87,7 +87,7 @@ function Terms() {
     <p>Provide accurate account and shop information, keep your sign-in details secure, and ensure that people using your workspace are authorized. Shop owners are responsible for staff permissions, the accuracy of their records, and complying with laws that apply to their business, invoices, taxes, and customer data.</p>
 
     <h2>Subscription plan and payment</h2>
-    <p>Product setup and management are available without a subscription. Creating invoices and recording sales require an active subscription for the relevant shop. The plan costs <strong>₹299 for 30 days</strong>. It is a manually renewed plan: there is no automatic renewal or recurring charge. Access starts after the subscription payment is verified by NammaDukaan. A successful renewal adds another 30 days of access; the plan’s expiry date is shown in your account.</p>
+    <p>Subscriptions are manually renewed with no automatic recurring charge. The ₹299 plan supports up to 50 products, and the ₹370 plan supports up to 70 products; both provide 30 days of billing access. Access starts after payment verification. A successful renewal or upgrade adds 30 days to the shop’s access period, and the expiry date is shown in your account.</p>
     <p>NammaDukaan, operated by {operator}, may change subscription pricing, features, or terms by giving prior notice through the service or the account’s registered email. Changes take effect on the date stated in the notice and will not alter a subscription period that has already been paid for.</p>
     <p>Subscription payments are processed through Razorpay. If a payment is debited but NammaDukaan does not show an active plan, contact us with the payment reference so we can investigate. Subscription fees are non-refundable after successful activation, except where a refund is required by law.</p>
 
@@ -110,13 +110,15 @@ function SubscriptionPlan() {
   return <>
     <p className="eyebrow muted">NAMMADUKAAN BILLING PLAN · LAST UPDATED {subscriptionLastUpdated.toUpperCase()}</p>
     <h1>Subscription plan</h1>
-    <p>Activate invoice creation and sales billing for your shop with one straightforward plan.</p>
+    <p>Choose a manually renewed 30-day billing plan based on the number of products in your shop.</p>
     <section className="legal-plan-card">
-      <p className="eyebrow muted">30-DAY BILLING ACCESS</p>
-      <p className="legal-plan-price"><strong>₹299</strong><span> / 30 days</span></p>
+      <p className="eyebrow muted">UP TO 50 PRODUCTS</p>
+      <p className="legal-plan-price"><strong>₹299</strong><span> / month · 30 days</span></p>
+      <p className="eyebrow muted">UP TO 70 PRODUCTS</p>
+      <p className="legal-plan-price"><strong>₹370</strong><span> / month · 30 days</span></p>
       <ul>
         <li>One subscription applies to the shop that purchased it.</li>
-        <li>Product setup and management remain free.</li>
+        <li>The ₹299 plan supports up to 50 products; ₹370 supports up to 70.</li>
         <li>An active plan is required to create invoices and record sales.</li>
         <li>Renew manually when you choose; no automatic renewal or recurring charge.</li>
         <li>Access starts after payment verification. The expiry date is shown in your workspace.</li>

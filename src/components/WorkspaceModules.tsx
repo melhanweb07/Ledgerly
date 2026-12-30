@@ -4,6 +4,7 @@ import {
   MessageCircle, Plus, Printer, Search, ShoppingBag, Tag, Trash2, Users, Clock3,
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { createInvoicePdfBlob, downloadInvoicePdf, type InvoiceLine, type InvoicePdfData } from '../lib/invoicePdf'
 import { DEFAULT_INVOICE_DESIGN, parseInvoiceDesign, type InvoiceDesign } from '../lib/invoiceDesign'
@@ -38,6 +39,8 @@ const money = (value: number, language: 'en' | 'hi' | 'ta' = 'en') => new Intl.N
 
 export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProps) {
   const { language, t } = useLanguage()
+  const location = useLocation()
+  const navigate = useNavigate()
   type Product = {
     id: string; name: string; sku: string | null; selling_price: number;
     purchase_price: number | null; unit: string; tax_rate: number;
@@ -45,6 +48,8 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
   }
   type Category = { id: string; name: string; is_active: boolean }
   const [products, setProducts] = useState<Product[]>([])
+  const [subscriptionProductLimit, setSubscriptionProductLimit] = useState(50)
+  const [subscriptionExpiresAt, setSubscriptionExpiresAt] = useState<string | null>(null)
   const [categories, setCategories] = useState<Category[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -65,6 +70,8 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
   const [selectedCategoryId, setSelectedCategoryId] = useState('')
   const [categoryBusy, setCategoryBusy] = useState(false)
   const [categoryError, setCategoryError] = useState('')
+  const [showProductUpgrade, setShowProductUpgrade] = useState(false)
+  const [openedRequestedProductEditor, setOpenedRequestedProductEditor] = useState(false)
   const [resolvedBusinessType, setResolvedBusinessType] = useState(businessType)
   const imageCatalog = getProductImageCatalogForBusinessType(resolvedBusinessType)
   const imageCategories = [...new Set(imageCatalog.map((image) => image.category))]
@@ -83,18 +90,31 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
     if (!supabase) return
     setLoading(true)
     setError('')
-    const [productResult, categoryResult] = await Promise.all([
+    const [productResult, categoryResult, businessResult] = await Promise.all([
       supabase.from('products').select('id,name,sku,selling_price,purchase_price,unit,tax_rate,is_active,category_id,image_url').eq('business_id', businessId).order('name'),
       supabase.from('categories').select('id,name,is_active').eq('business_id', businessId).order('sort_order'),
+      supabase.from('businesses').select('subscription_product_limit,subscription_expires_at').eq('id', businessId).maybeSingle(),
     ])
     if (productResult.error) setError(productResult.error.message)
     else setProducts((productResult.data ?? []) as Product[])
     if (categoryResult.error) setError(categoryResult.error.message)
     else setCategories((categoryResult.data ?? []) as Category[])
+    if (businessResult.error) setError(businessResult.error.message)
+    else {
+      setSubscriptionProductLimit(businessResult.data?.subscription_product_limit === 70 ? 70 : 50)
+      setSubscriptionExpiresAt(businessResult.data?.subscription_expires_at ?? null)
+    }
     setLoading(false)
   }
 
   useEffect(() => { void load() }, [businessId])
+  useEffect(() => {
+    if (location.search.includes('addProduct=1') && !openedRequestedProductEditor && !loading) {
+      setOpenedRequestedProductEditor(true)
+      navigate('/app/products', { replace: true })
+      void openEditor()
+    }
+  }, [location.search, loading, openedRequestedProductEditor])
   useEffect(() => {
     if (!supabase) return
     void supabase.from('businesses').select('business_type').eq('id', businessId).maybeSingle()
@@ -109,6 +129,19 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
 
   async function openEditor(product?: Product) {
     setError('')
+    if (!product) {
+      const hasActiveSubscription = subscriptionExpiresAt !== null && new Date(subscriptionExpiresAt).getTime() > Date.now()
+      const productLimit = hasActiveSubscription && subscriptionProductLimit === 70 ? 70 : 50
+      if (products.length >= 70) {
+        setError(t('You have reached the 70-product maximum.'))
+        return
+      }
+      if (products.length >= productLimit) {
+        if (productLimit === 50) setShowProductUpgrade(true)
+        else setError(t('You have reached the 70-product maximum.'))
+        return
+      }
+    }
     setEditing(product ?? null)
     setSelectedImageUrl(product?.image_url ?? '')
     setProductImageFile(null)
@@ -157,6 +190,11 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
         purchasePrice: product.purchase_price === null ? '' : String(product.purchase_price),
       }])
     setEditor(true)
+  }
+
+  function continueToProductUpgrade() {
+    setShowProductUpgrade(false)
+    navigate('/app/subscription?limit=70&returnTo=products')
   }
 
   function updateVariant(index: number, patch: Partial<VariantDraft>) {
@@ -251,7 +289,13 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
         }
       }
       setSaving(false)
-      setError(result.error.message)
+      if (result.error.message.includes('50-product plan limit is reached')) {
+        setShowProductUpgrade(true)
+      } else if (result.error.message.includes('70-product maximum is reached')) {
+        setError(t('You have reached the 70-product maximum.'))
+      } else {
+        setError(result.error.message)
+      }
       return
     }
     const productId = result.data.id as string
@@ -364,6 +408,7 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
       <div className="module-header"><div><p className="eyebrow muted">{t('CATALOG')}</p><h1>{t('Products')}</h1><p>{t('Manage what your team can sell.')}</p></div><div className="module-header-actions"><button className="button button-secondary" onClick={() => { setCategoryError(''); setCategoryManager(true) }}><Tag size={15} /> {t('Categories')}</button><button className="button button-primary" onClick={() => void openEditor()}><Plus size={16} /> {t('Add product')}</button></div></div>
       <div className="module-toolbar"><div className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('Search products or SKU')} /></div><button className="module-filter"><Filter size={14} /> {t('All products')}</button></div>
       {error && <div className="form-message form-error">{error}</div>}
+      {showProductUpgrade && <div className="modal-layer"><button className="modal-backdrop" onClick={() => setShowProductUpgrade(false)} aria-label={t('Cancel')} /><section className="editor-modal product-limit-modal"><header><div><p className="eyebrow muted">{t('PRODUCT PLAN LIMIT')}</p><h2>{t('You have reached 50 products')}</h2></div><button type="button" className="icon-button" onClick={() => setShowProductUpgrade(false)} aria-label={t('Cancel')}>×</button></header><p>{t('To add products 51–70, subscribe to the ₹370 per month plan. Continue to subscription to upgrade. You can add up to 70 products after payment is verified.')}</p><footer><button type="button" className="button button-secondary" onClick={() => setShowProductUpgrade(false)}>{t('Cancel')}</button><button type="button" className="button button-primary" onClick={continueToProductUpgrade}>{t('Continue to ₹370 plan')} <ArrowRight size={15} /></button></footer></section></div>}
       <div className="data-card"><table><thead><tr><th>Product</th><th>SKU / barcode</th><th>Unit</th><th>Price</th><th>Status</th><th /></tr></thead><tbody>
         {loading ? <tr><td colSpan={6}><div className="table-loading">{t('Loading catalog…')}</div></td></tr> :
           visible.length === 0 ? <tr><td colSpan={6}><div className="table-empty"><Boxes size={24} /><strong>{t('No products yet')}</strong><span>{t('Add your first product to build this catalog.')}</span></div></td></tr> :

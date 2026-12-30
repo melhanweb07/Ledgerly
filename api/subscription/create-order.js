@@ -6,7 +6,7 @@ import {
   getServerConfig,
   razorpayAuthorization,
   sendJson,
-  SUBSCRIPTION_AMOUNT_PAISE,
+  SUBSCRIPTION_PLANS,
 } from '../_lib/subscription.js'
 
 export default async function handler(req, res) {
@@ -18,6 +18,9 @@ export default async function handler(req, res) {
   try {
     const config = getServerConfig()
     const businessId = req.body?.business_id
+    const requestedProductLimit = Number(req.body?.product_limit ?? 50)
+    const plan = SUBSCRIPTION_PLANS[requestedProductLimit]
+    if (!plan) return sendJson(res, 400, { error: 'Choose a valid subscription plan.' })
     const { user, business, adminClient } = await authorizeBusinessOwner(req, businessId, config)
     const receipt = `ldg_${randomUUID().replaceAll('-', '')}`
     const razorpayResponse = await fetch('https://api.razorpay.com/v1/orders', {
@@ -27,7 +30,7 @@ export default async function handler(req, res) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        amount: SUBSCRIPTION_AMOUNT_PAISE,
+        amount: plan.amountPaise,
         currency: 'INR',
         receipt,
         notes: { business_id: businessId, user_id: user.id },
@@ -42,7 +45,7 @@ export default async function handler(req, res) {
     if (
       typeof razorpayOrder.id !== 'string'
       || !/^order_[A-Za-z0-9]+$/.test(razorpayOrder.id)
-      || razorpayOrder.amount !== SUBSCRIPTION_AMOUNT_PAISE
+      || razorpayOrder.amount !== plan.amountPaise
       || razorpayOrder.currency !== 'INR'
     ) {
       console.error('Razorpay returned an unexpected subscription order.')
@@ -55,7 +58,7 @@ export default async function handler(req, res) {
         business_id: businessId,
         requested_by: user.id,
         provider_order_id: razorpayOrder.id,
-        amount_paise: SUBSCRIPTION_AMOUNT_PAISE,
+        amount_paise: plan.amountPaise,
       })
     if (insertError) {
       console.error('Unable to save Razorpay subscription order:', insertError.message)
@@ -65,9 +68,10 @@ export default async function handler(req, res) {
     return sendJson(res, 200, {
       key_id: config.razorpayKeyId,
       order_id: razorpayOrder.id,
-      amount: SUBSCRIPTION_AMOUNT_PAISE,
+      amount: plan.amountPaise,
       currency: 'INR',
       business_name: business.name,
+      product_limit: plan.productLimit,
       prefill: { name: user.user_metadata?.full_name || '', email: user.email || '' },
     })
   } catch (error) {
