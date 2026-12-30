@@ -6,32 +6,119 @@ export type ChickenProductImage = {
   sourceName: string
   imageTitle: string
   isReferenceImage: true
+  attribution: {
+    title: string
+    creator: string
+    sourceUrl: string
+    license: string
+    licenseUrl: string
+  }
 }
 
 const chickenReferenceImages = {
-  whole: 'https://images.unsplash.com/photo-1604503468506-a8da13d82791?auto=format&fit=crop&w=640&q=80',
-  parts: 'https://images.unsplash.com/photo-1589927986089-35812388d1f4?auto=format&fit=crop&w=640&q=80',
-  boneless: 'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=640&q=80',
-  keema: 'https://images.unsplash.com/photo-1604503468506-a8da13d82791?auto=format&fit=crop&w=640&q=80',
-  organs: 'https://images.unsplash.com/photo-1589927986089-35812388d1f4?auto=format&fit=crop&w=640&q=80',
-  skinBones: 'https://images.unsplash.com/photo-1604503468506-a8da13d82791?auto=format&fit=crop&w=640&q=80',
-  special: 'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=640&q=80',
-  country: 'https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?auto=format&fit=crop&w=640&q=80',
+  whole: {
+    url: '/images/chicken/raw-chicken-assorted-cuts.jpg',
+    sourceName: 'Raw chicken assorted cuts',
+    attribution: {
+      title: 'Raw chicken',
+      creator: 'Bhaskaranaidu',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Raw_chicken.jpg',
+      license: 'CC BY-SA 3.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
+    },
+  },
+  parts: {
+    url: '/images/chicken/fresh-raw-chicken-parts.jpg',
+    sourceName: 'Fresh raw chicken parts',
+    attribution: {
+      title: 'Fresh Raw Chicken Parts on Display',
+      creator: 'PAULIX04',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Fresh_Raw_Chicken_Parts_on_Display.jpg',
+      license: 'CC BY-SA 4.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+    },
+  },
+  boneless: {
+    url: '/images/chicken/raw-chicken-breast.jpg',
+    sourceName: 'Raw chicken breast',
+    attribution: {
+      title: 'Raw chicken slices',
+      creator: 'kakyusei',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Raw_chicken_slices.jpg',
+      license: 'CC0',
+      licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
+    },
+  },
+  keema: {
+    url: '/images/chicken/raw-chicken-assorted-cuts.jpg',
+    sourceName: 'Raw chicken assorted cuts',
+    attribution: {
+      title: 'Raw chicken',
+      creator: 'Bhaskaranaidu',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Raw_chicken.jpg',
+      license: 'CC BY-SA 3.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
+    },
+  },
+  organs: {
+    url: '/images/chicken/raw-chicken-assorted-cuts.jpg',
+    sourceName: 'Raw chicken assorted cuts',
+    attribution: {
+      title: 'Raw chicken',
+      creator: 'Bhaskaranaidu',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Raw_chicken.jpg',
+      license: 'CC BY-SA 3.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
+    },
+  },
+  skinBones: {
+    url: '/images/chicken/raw-chicken-assorted-cuts.jpg',
+    sourceName: 'Raw chicken assorted cuts',
+    attribution: {
+      title: 'Raw chicken',
+      creator: 'Bhaskaranaidu',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Raw_chicken.jpg',
+      license: 'CC BY-SA 3.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
+    },
+  },
+  special: {
+    url: '/images/chicken/fresh-raw-chicken-parts.jpg',
+    sourceName: 'Fresh raw chicken parts',
+    attribution: {
+      title: 'Fresh Raw Chicken Parts on Display',
+      creator: 'PAULIX04',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Fresh_Raw_Chicken_Parts_on_Display.jpg',
+      license: 'CC BY-SA 4.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+    },
+  },
+  country: {
+    url: '/images/chicken/fresh-raw-chicken-parts.jpg',
+    sourceName: 'Fresh raw chicken parts',
+    attribution: {
+      title: 'Fresh Raw Chicken Parts on Display',
+      creator: 'PAULIX04',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Fresh_Raw_Chicken_Parts_on_Display.jpg',
+      license: 'CC BY-SA 4.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+    },
+  },
 } as const
 
 const addProducts = (
   category: string,
   names: readonly string[],
-  url: string,
-  sourceName: string,
+  image: (typeof chickenReferenceImages)[keyof typeof chickenReferenceImages],
 ): ChickenProductImage[] => names.map((name) => ({
   name,
   category,
   keywords: [name.toLowerCase(), 'chicken'],
-  url,
-  sourceName,
-  imageTitle: `${sourceName} reference photo`,
+  url: image.url,
+  sourceName: image.sourceName,
+  imageTitle: image.attribution.title,
   isReferenceImage: true,
+  attribution: image.attribution,
 }))
 
 export const chickenProductImages: readonly ChickenProductImage[] = [
@@ -41,7 +128,7 @@ export const chickenProductImages: readonly ChickenProductImage[] = [
     'Whole Broiler Chicken',
     'Whole Country Chicken (Nattu Kozhi)',
     'Whole Chicken Cut into Pieces',
-  ], chickenReferenceImages.whole, 'Whole Chicken'),
+  ], chickenReferenceImages.whole),
   ...addProducts('Chicken Body Parts', [
     'Chicken Breast',
     'Chicken Leg',
@@ -55,7 +142,7 @@ export const chickenProductImages: readonly ChickenProductImage[] = [
     'Chicken Rib',
     'Chicken Chest',
     'Chicken Tail',
-  ], chickenReferenceImages.parts, 'Chicken Body Parts'),
+  ], chickenReferenceImages.parts),
   ...addProducts('Boneless Chicken', [
     'Boneless Chicken Breast',
     'Boneless Chicken Thigh',
@@ -64,7 +151,7 @@ export const chickenProductImages: readonly ChickenProductImage[] = [
     'Boneless Chicken Strips',
     'Boneless Chicken Slices',
     'Boneless Chicken Mince',
-  ], chickenReferenceImages.boneless, 'Boneless Chicken'),
+  ], chickenReferenceImages.boneless),
   ...addProducts('Chicken Keema & Special Cuts', [
     'Chicken Keema',
     'Chicken Breast Keema',
@@ -75,7 +162,7 @@ export const chickenProductImages: readonly ChickenProductImage[] = [
     'Chicken Small Pieces',
     'Chicken Medium Pieces',
     'Chicken Large Pieces',
-  ], chickenReferenceImages.keema, 'Chicken Keema'),
+  ], chickenReferenceImages.keema),
   ...addProducts('Chicken Internal Organs', [
     'Chicken Liver',
     'Chicken Gizzard',
@@ -83,7 +170,7 @@ export const chickenProductImages: readonly ChickenProductImage[] = [
     'Chicken Intestine',
     'Chicken Kidney',
     'Chicken Lungs',
-  ], chickenReferenceImages.organs, 'Chicken Internal Organs'),
+  ], chickenReferenceImages.organs),
   ...addProducts('Chicken Skin & Bones', [
     'Chicken Skin',
     'Chicken Fat',
@@ -92,7 +179,7 @@ export const chickenProductImages: readonly ChickenProductImage[] = [
     'Chicken Leg Bones',
     'Chicken Back Bones',
     'Chicken Soup Bones',
-  ], chickenReferenceImages.skinBones, 'Chicken Skin and Bones'),
+  ], chickenReferenceImages.skinBones),
   ...addProducts('Special Chicken Cuts', [
     'Chicken Lollipop',
     'Chicken Winglets',
@@ -102,7 +189,7 @@ export const chickenProductImages: readonly ChickenProductImage[] = [
     'Chicken Fillet',
     'Chicken Butterfly Cut',
     'Chicken Steak Cut',
-  ], chickenReferenceImages.special, 'Special Chicken Cuts'),
+  ], chickenReferenceImages.special),
   ...addProducts('Country Chicken (Nattu Kozhi)', [
     'Whole Nattu Kozhi',
     'Nattu Kozhi Curry Cut',
@@ -113,5 +200,5 @@ export const chickenProductImages: readonly ChickenProductImage[] = [
     'Nattu Kozhi Keema',
     'Nattu Kozhi Liver',
     'Nattu Kozhi Gizzard',
-  ], chickenReferenceImages.country, 'Country Chicken'),
+  ], chickenReferenceImages.country),
 ]

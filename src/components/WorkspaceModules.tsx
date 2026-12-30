@@ -30,6 +30,8 @@ const createVariantDraft = (): VariantDraft => ({
   purchasePrice: '',
 })
 
+const maxProductImageBytes = 1_000_000
+
 const money = (value: number, language: 'en' | 'hi' | 'ta' = 'en') => new Intl.NumberFormat(language === 'ta' ? 'ta-IN' : language === 'hi' ? 'hi-IN' : 'en-IN', {
   style: 'currency', currency: 'INR', maximumFractionDigits: 2,
 }).format(value)
@@ -50,6 +52,9 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
   const [editor, setEditor] = useState(false)
   const [editing, setEditing] = useState<Product | null>(null)
   const [selectedImageUrl, setSelectedImageUrl] = useState('')
+  const [productImageFile, setProductImageFile] = useState<File | null>(null)
+  const [productImagePreview, setProductImagePreview] = useState('')
+  const [productImageError, setProductImageError] = useState('')
   const [variantDrafts, setVariantDrafts] = useState<VariantDraft[]>([createVariantDraft()])
   const [originalVariantIds, setOriginalVariantIds] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
@@ -63,6 +68,16 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
   const [resolvedBusinessType, setResolvedBusinessType] = useState(businessType)
   const imageCatalog = getProductImageCatalogForBusinessType(resolvedBusinessType)
   const imageCategories = [...new Set(imageCatalog.map((image) => image.category))]
+
+  useEffect(() => {
+    if (!productImageFile) {
+      setProductImagePreview('')
+      return
+    }
+    const previewUrl = URL.createObjectURL(productImageFile)
+    setProductImagePreview(previewUrl)
+    return () => URL.revokeObjectURL(previewUrl)
+  }, [productImageFile])
 
   async function load() {
     if (!supabase) return
@@ -96,6 +111,8 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
     setError('')
     setEditing(product ?? null)
     setSelectedImageUrl(product?.image_url ?? '')
+    setProductImageFile(null)
+    setProductImageError('')
     setSelectedCategoryId(product?.category_id ?? '')
     if (!product) {
       setOriginalVariantIds([])
@@ -151,6 +168,23 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
     setVariantDrafts((current) => current.filter((_, variantIndex) => variantIndex !== index))
   }
 
+  function chooseProductImage(file: File | undefined) {
+    setProductImageError('')
+    if (!file) return
+    if (file.size >= maxProductImageBytes) {
+      setProductImageFile(null)
+      setProductImageError('Choose an image smaller than 1 MB.')
+      return
+    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setProductImageFile(null)
+      setProductImageError('Use a JPG, PNG, or WebP image.')
+      return
+    }
+    setSelectedImageUrl('')
+    setProductImageFile(file)
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!supabase) return
@@ -169,12 +203,34 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
       return
     }
     setSaving(true)
+    setError('')
+    let imageUrl = selectedImageUrl || null
+    let uploadedImagePath: string | null = null
+    if (productImageFile) {
+      const extensionByType: Record<string, string> = {
+        'image/jpeg': 'jpg',
+        'image/png': 'png',
+        'image/webp': 'webp',
+      }
+      uploadedImagePath = `${businessId}/products/${crypto.randomUUID()}.${extensionByType[productImageFile.type]}`
+      const { error: uploadError } = await supabase.storage.from('product-images').upload(uploadedImagePath, productImageFile, {
+        cacheControl: '31536000',
+        contentType: productImageFile.type,
+        upsert: false,
+      })
+      if (uploadError) {
+        setSaving(false)
+        setError(`Product image upload failed: ${uploadError.message}`)
+        return
+      }
+      imageUrl = supabase.storage.from('product-images').getPublicUrl(uploadedImagePath).data.publicUrl
+    }
     const payload = {
       business_id: businessId,
       name: String(form.get('name')).trim(),
       sku: variants[0].sku || null,
       category_id: selectedCategoryId || null,
-      image_url: selectedImageUrl || null,
+      image_url: imageUrl,
       selling_price: variants[0].sellingPrice,
       purchase_price: variants[0].purchasePrice,
       unit: variants[0].name,
@@ -186,6 +242,14 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
       ? await supabase.from('products').update(payload).eq('id', editing.id).eq('business_id', businessId).select('id').single()
       : await supabase.from('products').insert(payload).select('id').single()
     if (result.error) {
+      if (uploadedImagePath) {
+        const { error: cleanupError } = await supabase.storage.from('product-images').remove([uploadedImagePath])
+        if (cleanupError) {
+          setError(`Could not save product: ${result.error.message}. Uploaded image cleanup failed: ${cleanupError.message}`)
+          setSaving(false)
+          return
+        }
+      }
       setSaving(false)
       setError(result.error.message)
       return
@@ -311,8 +375,9 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
           <label>{t('Product name')}<input name="name" defaultValue={editing?.name} maxLength={160} required /></label>
           <label>Category<div className="category-select-row"><select name="category" value={selectedCategoryId} onChange={(event) => setSelectedCategoryId(event.target.value)}><option value="">Uncategorized</option>{categories.map((category) => <option value={category.id} key={category.id} disabled={!category.is_active}>{category.name}{category.is_active ? '' : ' (archived)'}</option>)}</select><button type="button" className="inline-add-category" onClick={() => { setCategoryError(''); setCategoryManager(true) }} title="Add a category"><Plus size={15} /></button></div></label>
           <label>GST / tax %<input name="tax_rate" type="number" min="0" max="100" step="0.01" defaultValue={editing?.tax_rate ?? 0} /></label>
-          <label className="product-image-picker">Product image<select value={selectedImageUrl} onChange={(event) => setSelectedImageUrl(event.target.value)}><option value="">No image</option>{imageCategories.map((category) => <optgroup label={category} key={category}>{imageCatalog.filter((image) => image.category === category).map((image) => <option value={image.url} key={image.name}>{image.name}{image.isReferenceImage ? ' · reference image' : ''}</option>)}</optgroup>)}</select><small>Choose a saved catalog image or leave empty for no image.</small></label>
-          {selectedImageUrl && <div className="product-image-picker-preview"><img src={selectedImageUrl} alt="Selected product" /><div><span>Image preview</span><ProductImageAttribution imageUrl={selectedImageUrl} /></div></div>}
+          <label className="product-image-picker">Product image<select value={selectedImageUrl} onChange={(event) => { setSelectedImageUrl(event.target.value); setProductImageFile(null); setProductImageError('') }}><option value="">No image</option>{imageCategories.map((category) => <optgroup label={category} key={category}>{imageCatalog.filter((image) => image.category === category).map((image) => <option value={image.url} key={image.name}>{image.name}{image.isReferenceImage ? ' · reference image' : ''}</option>)}</optgroup>)}</select><small>Choose a saved catalog image or leave empty for no image.</small></label>
+          <label className="product-image-upload">Upload product image<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => chooseProductImage(event.target.files?.[0])} /><small>JPG, PNG, or WebP under 1 MB.</small>{productImageError && <span className="form-message form-error" role="alert">{productImageError}</span>}</label>
+          {(productImagePreview || selectedImageUrl) && <div className="product-image-picker-preview"><img src={productImagePreview || selectedImageUrl} alt="Selected product" /><div><span>{productImageFile ? productImageFile.name : 'Image preview'}</span>{!productImageFile && <ProductImageAttribution imageUrl={selectedImageUrl} />}</div></div>}
           <section className="variant-editor">
             <div className="variant-editor-heading"><div><strong>Product variants</strong><span>Add each size or quantity with its own price.</span></div><button type="button" className="button button-secondary" onClick={() => setVariantDrafts((current) => [...current, createVariantDraft()])} disabled={saving}><Plus size={14} /> Add variant</button></div>
             {variantDrafts.map((variant, index) => <div className="variant-editor-row" key={variant.id ?? `new-${index}`}>

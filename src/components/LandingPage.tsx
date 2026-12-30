@@ -3,10 +3,8 @@ import {
   CreditCard, PackageCheck, Pause, Play, ShieldCheck, ShoppingBag,
   Sparkles, Store, Users,
 } from 'lucide-react'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-
-const KoiFish3D = lazy(() => import('./KoiFish3D'))
 
 const features = [
   { icon: ShoppingBag, title: 'Billing that feels familiar', text: 'Browse products like a shop, add them to a cart, and finish a bill in a few simple steps.' },
@@ -30,7 +28,6 @@ export default function LandingPage() {
   const [flightActive, setFlightActive] = useState(false)
   const flightActiveRef = useRef(false)
   const tickerTrackRef = useRef<HTMLDivElement>(null)
-  const koiRef = useRef<HTMLDivElement>(null)
   const timelineRef = useRef<HTMLElement>(null)
   const sentenceRef = useRef<HTMLHeadingElement>(null)
   const playheadRef = useRef<HTMLDivElement>(null)
@@ -47,7 +44,6 @@ export default function LandingPage() {
     let previousScroll = window.scrollY
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const hero = document.querySelector<HTMLElement>('.landing-hero')
-    const koi = koiRef.current
     const charms = Array.from(document.querySelectorAll<HTMLElement>('.landing-charm'))
     const baseAngles = charms.map(() => -3)
     const angles = charms.map(() => 0)
@@ -55,54 +51,6 @@ export default function LandingPage() {
     const targets = charms.map(() => 0)
     let pointerInsideHero = false
     let pointer = { x: 0, y: 0 }
-    const pageTop = (element: Element | null, offset: number) => element
-      ? element.getBoundingClientRect().top + window.scrollY + offset
-      : Number.POSITIVE_INFINITY
-    const updateKoiPosition = () => {
-      if (!koi || reducedMotion) return
-      const mobile = window.innerWidth <= 820
-      const viewportWidth = window.innerWidth
-      const viewportHeight = window.innerHeight
-      const baseSize = Math.min(mobile ? 200 : 300, Math.max(150, viewportWidth * .4))
-      const stops = [
-        { at: 0, x: .5, y: mobile ? .25 : .31, size: 1, angle: 0, opacity: .94 },
-        { at: pageTop(timelineRef.current, viewportHeight * .55), x: .19, y: .78, size: .68, angle: -14, opacity: .6 },
-        { at: pageTop(document.getElementById('how-it-works'), viewportHeight * .3), x: .81, y: .23, size: .64, angle: 13, opacity: .58 },
-        { at: pageTop(document.getElementById('features'), viewportHeight * .3), x: .19, y: .78, size: .62, angle: -12, opacity: .58 },
-        { at: pageTop(document.getElementById('pricing'), viewportHeight * .25), x: .81, y: .72, size: .68, angle: 14, opacity: .62 },
-        { at: pageTop(document.querySelector('.landing-final-cta'), viewportHeight * .15), x: .24, y: .29, size: .78, angle: -8, opacity: .78 },
-      ]
-
-      let start = stops[0]
-      let end = stops[0]
-      for (let index = 1; index < stops.length; index += 1) {
-        if (window.scrollY <= stops[index].at) {
-          start = stops[index - 1]
-          end = stops[index]
-          break
-        }
-        start = stops[index]
-        end = stops[index]
-      }
-
-      const progress = start === end
-        ? 0
-        : Math.max(0, Math.min(1, (window.scrollY - start.at) / Math.max(1, end.at - start.at)))
-      const eased = progress * progress * (3 - 2 * progress)
-      const lerp = (from: number, to: number) => from + (to - from) * eased
-      const x = lerp(start.x, end.x)
-      const y = lerp(start.y, end.y)
-      const size = baseSize * lerp(start.size, end.size)
-      const angle = lerp(start.angle, end.angle)
-      const opacity = lerp(start.opacity, end.opacity)
-      const facing = end.x >= start.x ? 1 : -1
-
-      koi.style.left = `${x * viewportWidth}px`
-      koi.style.top = `${y * viewportHeight}px`
-      koi.style.width = `${size}px`
-      koi.style.opacity = String(opacity)
-      koi.style.transform = `translate(-50%, -50%) rotate(${angle}deg) scaleX(${facing})`
-    }
     const onPointerMove = (event: PointerEvent) => {
       if (!hero || reducedMotion) return
       const bounds = hero.getBoundingClientRect()
@@ -124,7 +72,6 @@ export default function LandingPage() {
     const onScroll = () => {
       const currentScroll = window.scrollY
       setCompact(currentScroll > 40)
-      updateKoiPosition()
       boost += Math.abs(currentScroll - previousScroll) * 2.2
       const sentence = sentenceRef.current
       if (sentence) {
@@ -199,10 +146,7 @@ export default function LandingPage() {
       })
     }
 
-    const onResize = () => requestAnimationFrame(() => {
-      setFlightTransforms()
-      updateKoiPosition()
-    })
+    const onResize = () => requestAnimationFrame(setFlightTransforms)
     const tickerObserver = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) previous = performance.now()
     })
@@ -224,8 +168,6 @@ export default function LandingPage() {
       }
     }, { rootMargin: '0px 0px 300px 0px', threshold: 0 })
     if (timelineRef.current) revealObserver.observe(timelineRef.current)
-    updateKoiPosition()
-
     return () => {
       active = false
       cancelAnimationFrame(frame)
@@ -269,31 +211,6 @@ export default function LandingPage() {
 
   return (
     <main className="landing-page">
-      <div className="landing-koi" ref={koiRef} aria-hidden="true">
-        <Suspense fallback={null}><KoiFish3D /></Suspense>
-        <svg className="landing-koi-fallback" viewBox="0 0 280 140" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <clipPath id="landing-koi-body">
-              <path d="M66 70C78 47 112 35 159 40c34 3 57 13 74 28 8 8 8 14 0 22-18 17-44 27-78 29-45 3-77-9-89-32-3-5-3-12 0-17Z" />
-            </clipPath>
-          </defs>
-          <g className="landing-koi-tail">
-            <path d="M72 70C53 54 37 37 12 27c10 23 14 34 31 43-19 7-25 23-38 44 31-10 51-25 67-43Z" fill="#f3f1df" stroke="#d7ddc9" strokeWidth="2" />
-            <path d="M59 68c-13-9-22-17-35-24M57 75c-12 7-19 15-28 25" fill="none" stroke="#d8decf" strokeWidth="2" strokeLinecap="round" />
-          </g>
-          <path d="M66 70C78 47 112 35 159 40c34 3 57 13 74 28 8 8 8 14 0 22-18 17-44 27-78 29-45 3-77-9-89-32-3-5-3-12 0-17Z" fill="#f3f1df" stroke="#d7ddc9" strokeWidth="2" />
-          <g clipPath="url(#landing-koi-body)">
-            <path d="M88 43c9-11 26-15 39-9 12 6 13 19 5 28-8 9-27 12-39 5-11-6-13-15-5-24ZM157 92c9-11 27-14 40-7 12 7 11 19 1 27-11 8-29 9-39 1-9-6-10-14-2-21ZM210 49c10-8 23-8 31 0 8 7 5 18-3 23-10 6-24 4-30-4-5-6-4-14 2-19Z" fill="#d8794d" />
-            <path d="M102 57c8 2 17 2 25-2M168 104c8 1 17-1 24-5" fill="none" stroke="#f4b184" strokeWidth="3" strokeLinecap="round" opacity=".8" />
-          </g>
-          <path d="M126 42c8-13 20-20 31-18-3 12-9 20-19 24M143 116c7 12 18 18 28 18-2-11-8-18-17-22" fill="#ebe9d8" stroke="#d7ddc9" strokeWidth="2" />
-          <path d="M218 63c11 1 19 7 23 14-7 5-16 7-25 4" fill="none" stroke="#d8794d" strokeWidth="3" strokeLinecap="round" />
-          <circle cx="238" cy="68" r="3.5" fill="#18251c" />
-          <circle cx="239" cy="67" r="1" fill="#fff" />
-          <path d="M252 79c5 2 8 2 12 0" fill="none" stroke="#9a644b" strokeWidth="2" strokeLinecap="round" />
-          <path d="M226 95c-5 5-11 8-18 9M200 52c-3 7-4 13-3 19" fill="none" stroke="#b8bca9" strokeWidth="1.5" strokeLinecap="round" opacity=".8" />
-        </svg>
-      </div>
       <header className={`landing-nav${compact ? ' is-compact' : ''}`}>
         <div className="landing-nav-left">
           <Link className="landing-brand" to="/" aria-label="NammaDukaan home"><span><img src="/pwa-icon-192.png" alt="" /></span><strong>Namma<span>Dukaan</span></strong></Link>

@@ -59,7 +59,7 @@ export function getProductImageCatalogForBusinessType(businessType: string): Pro
 }
 
 const productImageAttributionByUrl = new Map<string, ProductImageAttribution>()
-for (const image of groceryCatalog) {
+for (const image of [...groceryCatalog, ...chickenProductImages]) {
   if (image.attribution) productImageAttributionByUrl.set(image.url, image.attribution)
 }
 
