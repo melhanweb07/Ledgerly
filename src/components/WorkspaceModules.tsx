@@ -415,6 +415,7 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
   const [loading, setLoading] = useState(true)
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [invoiceDesign, setInvoiceDesign] = useState<InvoiceDesign>(DEFAULT_INVOICE_DESIGN)
   const [paymentOrder, setPaymentOrder] = useState<ShopOrder | null>(null)
   const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod | ''>('')
   const [paymentReference, setPaymentReference] = useState('')
@@ -475,6 +476,24 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
   }
 
   useEffect(() => { void load() }, [businessId])
+
+  useEffect(() => {
+    if (!supabase) return
+    void supabase.from('invoice_templates')
+      .select('template')
+      .eq('business_id', businessId)
+      .eq('is_default', true)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data, error: resultError }) => {
+        if (resultError) {
+          setError(resultError.message)
+          return
+        }
+        if (data) setInvoiceDesign(parseInvoiceDesign(data.template))
+      })
+  }, [businessId])
 
   async function updateStatus(order: ShopOrder, status: 'accepted' | 'ready' | 'cancelled') {
     if (!supabase) return
@@ -571,8 +590,92 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
       paymentStatus: payment?.status ?? invoice.status,
       amountReceived: Number(payment?.amount ?? 0),
       change: 0,
-      design: parseInvoiceDesign(invoiceSnapshot?.design),
+      design: parseInvoiceDesign(invoiceSnapshot?.design ?? invoiceDesign),
     }
+  }
+
+  async function printThermalInvoice(order: ShopOrder) {
+    if (!order.invoice_id) return
+    const printWindow = window.open('about:blank', '_blank')
+    if (!printWindow) {
+      setError('Allow pop-ups to print this invoice.')
+      return
+    }
+
+    setBusyOrderId(order.id)
+    setError('')
+    const data = await getInvoicePdfData(order.invoice_id)
+    if (!data) {
+      printWindow.close()
+      setBusyOrderId(null)
+      return
+    }
+
+    const design = invoiceDesign
+    const escapeHtml = (value: string) => value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+    const text = (value: string | null | undefined) => escapeHtml(value ?? '')
+    const lineRows = data.items.map((item) => `
+      <article class="item">
+        <div class="row"><strong>${text(item.product_name)}</strong><strong>${money(Number(item.line_total), language)}</strong></div>
+        <small>${text(item.variant_name)} · ${item.quantity} × ${money(Number(item.unit_price), language)} · Tax ${Number(item.tax_rate)}%</small>
+      </article>
+    `).join('')
+    const summaryRows = [
+      `<div class="row"><span>Subtotal</span><span>${money(data.subtotal, language)}</span></div>`,
+      ...(data.discount > 0 ? [`<div class="row"><span>Discount</span><span>− ${money(data.discount, language)}</span></div>`] : []),
+      `<div class="row"><span>Tax</span><span>${money(data.tax, language)}</span></div>`,
+      `<div class="row total"><strong>Total payable</strong><strong>${money(data.total, language)}</strong></div>`,
+    ].join('')
+
+    printWindow.onafterprint = () => printWindow.close()
+    printWindow.onload = () => {
+      printWindow.focus()
+      printWindow.print()
+      setBusyOrderId(null)
+    }
+    printWindow.document.open()
+    printWindow.document.write(`<!doctype html>
+      <html><head><meta charset="utf-8"><title>${text(data.invoiceNumber)}</title>
+      <style>
+        @page{size:${design.thermalWidthMm}mm ${design.thermalLengthMm}mm;margin:0}
+        *{box-sizing:border-box}
+        html,body{width:${design.thermalWidthMm}mm;margin:0;padding:0}
+        body{padding:4mm;color:#111;font:10px/1.4 Arial,sans-serif}
+        h1{margin:0 0 2mm;font-size:16px;text-align:center}
+        p{margin:1mm 0;text-align:center;overflow-wrap:anywhere}
+        .title{margin-top:3mm;font-weight:bold}
+        .rule{margin:3mm 0;border-top:1px dashed #555}
+        .row{display:flex;justify-content:space-between;gap:3mm}
+        .row strong,.row span{overflow-wrap:anywhere}
+        .item{padding:2mm 0;border-bottom:1px dashed #bbb}
+        .item small{display:block;margin-top:1mm;color:#333}
+        .total{margin-top:2mm;padding-top:2mm;border-top:1px solid #222;font-size:12px}
+        footer{margin-top:4mm;text-align:center;overflow-wrap:anywhere}
+        footer small{display:block;margin-top:2mm}
+        @media screen{body{margin:0 auto;border:1px solid #ddd}}
+      </style></head><body>
+        <h1>${text(data.business.name || 'Your business')}</h1>
+        ${data.business.address ? `<p>${text(data.business.address)}</p>` : ''}
+        ${data.business.phone ? `<p>${text(data.business.phone)}</p>` : ''}
+        ${design.showGst && data.business.gstin ? `<p>GSTIN: ${text(data.business.gstin)}</p>` : ''}
+        <div class="rule"></div>
+        <p class="title">${text(design.title || 'INVOICE')}</p>
+        <p>${text(data.invoiceNumber)}</p>
+        <p>${text(new Date(data.date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }))}</p>
+        ${design.showCustomer ? `<p>${text(data.customerName || 'Walk-in customer')}${data.customerPhone ? `<br>${text(data.customerPhone)}` : ''}</p>` : ''}
+        <div class="rule"></div>
+        ${lineRows}
+        <section>${summaryRows}</section>
+        <div class="rule"></div>
+        <p>${text(data.paymentMethod.replace('_', ' ').toUpperCase())} · ${text(data.paymentStatus.toUpperCase())}</p>
+        <footer>${text(design.thankYou || 'Thank you for your business.')}${design.terms ? `<small>${text(design.terms)}</small>` : ''}</footer>
+      </body></html>`)
+    printWindow.document.close()
   }
 
   async function downloadInvoice(invoiceId: string) {
@@ -723,7 +826,7 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
             {order.status === 'pending' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Decline order')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'accepted')}><Check size={14} /> {t('Accept order')}</button></>}
             {order.status === 'accepted' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Cancel order')}</button><button className="button button-whatsapp" onClick={() => sendPickupConfirmation(order)}><MessageCircle size={14} /> WhatsApp confirmation</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'ready')}><Check size={14} /> {order.fulfillment_method === 'delivery' ? t('Mark ready for delivery') : t('Mark ready for pickup')}</button><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void createInvoice(order)}><Check size={14} /> {busyOrderId === order.id ? t('Preparing…') : t('Create invoice')}</button></>}
             {order.status === 'ready' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Cancel order')}</button><button className="button button-whatsapp" onClick={() => sendPickupConfirmation(order)}><MessageCircle size={14} /> WhatsApp confirmation</button><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void createInvoice(order)}><Check size={14} /> {busyOrderId === order.id ? t('Preparing…') : t('Create invoice')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button></>}
-            {order.status === 'invoiced' && order.invoice_id && <><button className="button button-secondary" onClick={() => void downloadInvoice(order.invoice_id!)}><Download size={14} /> {t('Download invoice')}</button><button className="button button-whatsapp" disabled={busyOrderId === order.id} onClick={() => preparedOrderShare?.orderId === order.id ? void sharePreparedOrderInvoice(order) : void prepareOrderInvoiceForShare(order)}><MessageCircle size={14} /> {busyOrderId === order.id ? t(preparedOrderShare?.orderId === order.id ? 'Sharing…' : 'Preparing…') : t(preparedOrderShare?.orderId === order.id ? 'Share PDF to WhatsApp' : 'WhatsApp')}</button>{!order.invoicePaid && <button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button>}</>}
+            {order.status === 'invoiced' && order.invoice_id && <>{invoiceDesign.printMode === 'thermal' && <button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void printThermalInvoice(order)}><Printer size={14} /> {t('Print invoice')}</button>}<button className="button button-secondary" onClick={() => void downloadInvoice(order.invoice_id!)}><Download size={14} /> {t('Download invoice')}</button><button className="button button-whatsapp" disabled={busyOrderId === order.id} onClick={() => preparedOrderShare?.orderId === order.id ? void sharePreparedOrderInvoice(order) : void prepareOrderInvoiceForShare(order)}><MessageCircle size={14} /> {busyOrderId === order.id ? t(preparedOrderShare?.orderId === order.id ? 'Sharing…' : 'Preparing…') : t(preparedOrderShare?.orderId === order.id ? 'Share PDF to WhatsApp' : 'WhatsApp')}</button>{!order.invoicePaid && <button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button>}</>}
           </footer>
         </article>
       ))}</div>
