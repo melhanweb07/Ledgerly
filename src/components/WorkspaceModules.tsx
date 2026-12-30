@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import {
   ArrowRight, BarChart3, Boxes, Check, Download, Edit3, Eye, EyeOff, Filter,
-  MessageCircle, Plus, Printer, Search, ShoppingBag, Tag, Trash2, Users,
+  MessageCircle, Plus, Printer, Search, ShoppingBag, Tag, Trash2, Users, Clock3,
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { supabase } from '../lib/supabase'
@@ -407,7 +407,8 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
     id: string; order_number: string; customer_name: string; customer_phone: string;
     status: 'pending' | 'accepted' | 'ready' | 'invoiced' | 'cancelled';
     subtotal: number; tax_total: number; grand_total: number; invoice_id: string | null;
-    invoicePaid: boolean; created_at: string; items: OrderItem[]
+    pickup_at: string | null; fulfillment_method: 'pickup' | 'delivery'; delivery_address: string | null;
+    delivery_charge: number; invoicePaid: boolean; created_at: string; items: OrderItem[]
   }
   type OrderPaymentMethod = 'cash' | 'upi' | 'card' | 'bank_transfer' | 'other'
   const [orders, setOrders] = useState<ShopOrder[]>([])
@@ -430,7 +431,7 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
     }
     setLoading(true)
     const result = await supabase.from('public_shop_orders')
-      .select('id,order_number,customer_name,customer_phone,status,subtotal,tax_total,grand_total,invoice_id,created_at')
+      .select('id,order_number,customer_name,customer_phone,status,subtotal,tax_total,grand_total,invoice_id,pickup_at,fulfillment_method,delivery_address,delivery_charge,created_at')
       .eq('business_id', businessId)
       .order('created_at', { ascending: false })
     if (result.error) {
@@ -514,14 +515,18 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
       productLines,
       '',
       `*Total payable: ${money(Number(order.grand_total), language)}*`,
+      ...(order.fulfillment_method === 'delivery' && order.delivery_address ? [`*Delivery address: ${order.delivery_address}*`] : []),
+      ...(order.pickup_at ? [`*Requested pickup: ${new Date(order.pickup_at).toLocaleString(localeForLanguage(language), { dateStyle: 'medium', timeStyle: 'short' })}*`] : []),
       '',
-      '*Reply DONE* to confirm. The shop will then mark your order ready for pickup.',
+      '*Reply DONE* to confirm. The shop will then prepare your order.',
     ].join('\n')
 
     const whatsappUrl = new URL(`https://wa.me/${whatsappPhone}`)
     whatsappUrl.searchParams.set('text', message)
     window.open(whatsappUrl.toString(), '_blank', 'noopener,noreferrer')
-    setShareMessage('WhatsApp confirmation is ready to send. After the customer replies DONE, mark the order ready for pickup here.')
+    setShareMessage(order.fulfillment_method === 'delivery'
+      ? 'WhatsApp confirmation is ready to send. After the customer replies DONE, mark the order ready for delivery here.'
+      : 'WhatsApp confirmation is ready to send. After the customer replies DONE, mark the order ready for pickup here.')
   }
 
   async function getInvoicePdfData(invoiceId: string): Promise<InvoicePdfData | null> {
@@ -707,13 +712,16 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
         <article className="customer-order-card" key={order.id}>
           <header className="customer-order-header">
             <div><p className="eyebrow muted">{t('Order')} {order.order_number}</p><h2>{order.customer_name}</h2><a href={`tel:${order.customer_phone}`}>{order.customer_phone}</a></div>
-            <div className="customer-order-meta"><span className={`status-pill ${order.status === 'cancelled' ? 'void' : order.invoicePaid || order.status === 'ready' ? 'paid' : 'pending'}`}>{t(order.status)}</span>{order.invoicePaid && <span className="status-pill paid">{t('Payment confirmed')}</span>}<time>{new Date(order.created_at).toLocaleString(localeForLanguage(language), { dateStyle: 'medium', timeStyle: 'short' })}</time></div>
+            <div className="customer-order-meta"><span className={`status-pill ${order.status === 'cancelled' ? 'void' : order.invoicePaid || order.status === 'ready' ? 'paid' : 'pending'}`}>{t(order.status)}</span><span className="order-fulfillment-tag">{order.fulfillment_method === 'delivery' ? t('Delivery') : t('Manual pickup')}{order.fulfillment_method === 'delivery' && Number(order.delivery_charge) > 0 ? ` · ${money(Number(order.delivery_charge), language)}` : ''}</span>{order.invoicePaid && <span className="status-pill paid">{t('Payment confirmed')}</span>}<time>{new Date(order.created_at).toLocaleString(localeForLanguage(language), { dateStyle: 'medium', timeStyle: 'short' })}</time></div>
           </header>
+          {order.fulfillment_method === 'delivery' && order.delivery_address
+            ? <div className="customer-order-delivery"><strong>{t('Delivery address')}</strong><span>{order.delivery_address}</span></div>
+            : order.pickup_at && <div className="customer-order-pickup"><Clock3 size={15} /><span><strong>{t('Requested pickup')}</strong><time>{new Date(order.pickup_at).toLocaleString(localeForLanguage(language), { dateStyle: 'medium', timeStyle: 'short' })}</time></span></div>}
           <div className="customer-order-items">{order.items.map((item) => <div key={item.id}><span><strong>{item.product_name}</strong><small>{item.variant_name} · {item.quantity} × {money(Number(item.unit_price), language)}</small></span><b>{money(Number(item.line_total), language)}</b></div>)}</div>
           <div className="customer-order-total"><span>{t('Total payable')}</span><strong>{money(Number(order.grand_total), language)}</strong></div>
           <footer className="customer-order-actions">
             {order.status === 'pending' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Decline order')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'accepted')}><Check size={14} /> {t('Accept order')}</button></>}
-            {order.status === 'accepted' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Cancel order')}</button><button className="button button-whatsapp" onClick={() => sendPickupConfirmation(order)}><MessageCircle size={14} /> WhatsApp confirmation</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'ready')}><Check size={14} /> Mark ready for pickup</button><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void createInvoice(order)}><Check size={14} /> {busyOrderId === order.id ? t('Preparing…') : t('Create invoice')}</button></>}
+            {order.status === 'accepted' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Cancel order')}</button><button className="button button-whatsapp" onClick={() => sendPickupConfirmation(order)}><MessageCircle size={14} /> WhatsApp confirmation</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'ready')}><Check size={14} /> {order.fulfillment_method === 'delivery' ? t('Mark ready for delivery') : t('Mark ready for pickup')}</button><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void createInvoice(order)}><Check size={14} /> {busyOrderId === order.id ? t('Preparing…') : t('Create invoice')}</button></>}
             {order.status === 'ready' && <><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void updateStatus(order, 'cancelled')}>{t('Cancel order')}</button><button className="button button-whatsapp" onClick={() => sendPickupConfirmation(order)}><MessageCircle size={14} /> WhatsApp confirmation</button><button className="button button-secondary" disabled={busyOrderId === order.id} onClick={() => void createInvoice(order)}><Check size={14} /> {busyOrderId === order.id ? t('Preparing…') : t('Create invoice')}</button><button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button></>}
             {order.status === 'invoiced' && order.invoice_id && <><button className="button button-secondary" onClick={() => void downloadInvoice(order.invoice_id!)}><Download size={14} /> {t('Download invoice')}</button><button className="button button-whatsapp" disabled={busyOrderId === order.id} onClick={() => preparedOrderShare?.orderId === order.id ? void sharePreparedOrderInvoice(order) : void prepareOrderInvoiceForShare(order)}><MessageCircle size={14} /> {busyOrderId === order.id ? t(preparedOrderShare?.orderId === order.id ? 'Sharing…' : 'Preparing…') : t(preparedOrderShare?.orderId === order.id ? 'Share PDF to WhatsApp' : 'WhatsApp')}</button>{!order.invoicePaid && <button className="button button-primary" disabled={busyOrderId === order.id} onClick={() => { setPaymentOrder(order); setPaymentMethod(''); setPaymentReference('') }}><Check size={14} /> {t('Confirm payment')}</button>}</>}
           </footer>
@@ -856,6 +864,8 @@ export function SettingsPage({ businessId, businessName, businessType = 'retail'
   const [shareLogoFile, setShareLogoFile] = useState<File | null>(null)
   const [shareLogoPreview, setShareLogoPreview] = useState('')
   const [shareEnabled, setShareEnabled] = useState(false)
+  const [deliveryEnabled, setDeliveryEnabled] = useState(false)
+  const [deliveryCharge, setDeliveryCharge] = useState('0')
   const [upiId, setUpiId] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -879,7 +889,7 @@ export function SettingsPage({ businessId, businessName, businessType = 'retail'
 
   useEffect(() => {
     if (!supabase) return
-    void supabase.from('businesses').select('name,business_type,custom_business_type,address,state,district,phone,gstin,share_description,share_image_url,share_enabled').eq('id', businessId).maybeSingle().then(({ data }) => {
+    void supabase.from('businesses').select('name,business_type,custom_business_type,address,state,district,phone,gstin,share_description,share_image_url,share_enabled,delivery_enabled,delivery_charge').eq('id', businessId).maybeSingle().then(({ data }) => {
       if (data) {
         setName(data.name)
         setShopBusinessType(data.custom_business_type ? 'custom' : data.business_type ?? businessType)
@@ -892,6 +902,8 @@ export function SettingsPage({ businessId, businessName, businessType = 'retail'
         setShareDescription(data.share_description ?? '')
         setShareImageUrl(data.share_image_url ?? '')
         setShareEnabled(data.share_enabled ?? false)
+        setDeliveryEnabled(data.delivery_enabled ?? false)
+        setDeliveryCharge(String(data.delivery_charge ?? 0))
         setShareSettingsSaved(true)
       }
     })
@@ -915,7 +927,7 @@ export function SettingsPage({ businessId, businessName, businessType = 'retail'
   }, [businessId])
 
   useEffect(() => {
-    const sectionIds = ['settings-business-profile', 'settings-invoice', 'settings-public-sharing', 'settings-upi']
+    const sectionIds = ['settings-business-profile', 'settings-invoice', 'settings-public-sharing', 'settings-upi', 'settings-delivery']
     const sections = sectionIds
       .map((id) => document.getElementById(id))
       .filter((section): section is HTMLElement => section !== null)
@@ -942,6 +954,11 @@ export function SettingsPage({ businessId, businessName, businessType = 'retail'
     }
     if (tamilNadu && !district) {
       setMessage('Select your district.')
+      return
+    }
+    const parsedDeliveryCharge = Number(deliveryCharge)
+    if (!Number.isFinite(parsedDeliveryCharge) || parsedDeliveryCharge < 0 || parsedDeliveryCharge > 999999) {
+      setMessage('Enter a valid delivery charge.')
       return
     }
     setBusy(true)
@@ -971,6 +988,8 @@ export function SettingsPage({ businessId, businessName, businessType = 'retail'
       share_image_url: imageUrl,
       logo_url: imageUrl,
       share_enabled: shareEnabled,
+      delivery_enabled: deliveryEnabled,
+      delivery_charge: parsedDeliveryCharge,
     }).eq('id', businessId)
     if (error) {
       setMessage(error.message)
@@ -1108,6 +1127,7 @@ export function SettingsPage({ businessId, businessName, businessType = 'retail'
         ['settings-invoice', t('Invoice settings')],
         ['settings-public-sharing', t('Public sharing')],
         ['settings-upi', t('UPI settings')],
+        ['settings-delivery', t('Delivery settings')],
       ].map(([id, label]) => <a key={id} href={`#${id}`} className={activeSettingsSection === id ? 'settings-nav-active' : ''} aria-current={activeSettingsSection === id ? 'location' : undefined}>{label}</a>)}
     </nav>
     <form className="settings-card" onSubmit={save}>
@@ -1181,6 +1201,7 @@ export function SettingsPage({ businessId, businessName, businessType = 'retail'
       {qrMessage && <div className="form-message form-error" role="alert">{qrMessage}</div>}
     </section>
     <section className="settings-section" id="settings-upi"><h2>{t('UPI settings')}</h2><div className="settings-grid"><label>UPI ID<input value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="shop@bank" /><small>{t('Used to form a customer payment QR. Display alone does not confirm payment.')}</small></label></div></section>
+    <section className="settings-section" id="settings-delivery"><h2>{t('Delivery settings')}</h2><p className="settings-help">{t('Let customers choose delivery or manual pickup when ordering from your public shop.')}</p><div className="settings-grid"><label className="delivery-enable"><input type="checkbox" checked={deliveryEnabled} onChange={(event) => setDeliveryEnabled(event.target.checked)} /><span><strong>{t('Enable delivery')}</strong><small>{t('Customers can select delivery at checkout.')}</small></span></label>{deliveryEnabled && <label>{t('Delivery charge')}<div className="delivery-charge-field"><span>₹</span><input type="number" min="0" max="999999" step="0.01" value={deliveryCharge} onChange={(event) => setDeliveryCharge(event.target.value)} required /></div><small>{t('Added to the order total for delivery orders.')}</small></label>}</div></section>
     {message && <div className={message.includes('saved') ? 'form-message form-success' : 'form-message form-error'}>{message}</div>}
     <footer><button className="button button-primary" disabled={busy}>{busy ? t('Saving…') : t('Save settings')} <Check size={15} /></button></footer>
   </form></div>

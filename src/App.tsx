@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } f
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowDownLeft, ArrowRight, BarChart3, Bell, Boxes, Building2, CalendarDays, Check, ChevronDown,
-  CircleHelp, ClipboardList, CreditCard, FileText, LayoutDashboard, LockKeyhole, LogOut, Menu,
+  CircleHelp, ClipboardList, CreditCard, FileText, LayoutDashboard, LockKeyhole, LogOut, Menu, Clock3,
   PackageX, Settings2, ShieldCheck, ShoppingBag, Sparkles, Store, TrendingUp, Users,
   X,
 } from 'lucide-react'
@@ -517,6 +517,7 @@ function Dashboard({ businessId, businessName, displayName }: { businessId: stri
   const [trend, setTrend] = useState<DashboardTrendPoint[]>([])
   const [statusMix, setStatusMix] = useState<DashboardStatusPoint[]>([])
   const [recent, setRecent] = useState<DashboardRecentInvoice[]>([])
+  const [pickupOrders, setPickupOrders] = useState<Array<{ id: string; order_number: string; customer_name: string; pickup_at: string }>>([])
 
   useEffect(() => {
     let active = true
@@ -556,10 +557,13 @@ function Dashboard({ businessId, businessName, displayName }: { businessId: stri
       client.from('products').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('is_active', false),
       client.from('invoices').select('id,invoice_number,customer_name,grand_total,created_at')
         .eq('business_id', businessId).order('created_at', { ascending: false }).limit(5),
+      client.from('public_shop_orders').select('id,order_number,customer_name,pickup_at')
+        .eq('business_id', businessId).in('status', ['pending', 'accepted', 'ready'])
+        .not('pickup_at', 'is', null).order('pickup_at', { ascending: true }).limit(5),
       loadPeriodInvoices(),
-    ]).then(([invoiceCountResult, customerResult, activeProductsResult, disabledProductsResult, recentResult, periodInvoices]) => {
+    ]).then(([invoiceCountResult, customerResult, activeProductsResult, disabledProductsResult, recentResult, pickupResult, periodInvoices]) => {
       if (!active) return
-      const failedResult = [invoiceCountResult, customerResult, activeProductsResult, disabledProductsResult, recentResult]
+      const failedResult = [invoiceCountResult, customerResult, activeProductsResult, disabledProductsResult, recentResult, pickupResult]
         .find((result) => result.error)
       if (failedResult?.error) throw new Error(failedResult.error.message)
 
@@ -597,6 +601,7 @@ function Dashboard({ businessId, businessName, displayName }: { businessId: stri
         count,
       })))
       setRecent((recentResult.data ?? []) as DashboardRecentInvoice[])
+      setPickupOrders((pickupResult.data ?? []) as Array<{ id: string; order_number: string; customer_name: string; pickup_at: string }>)
     }).catch((loadError: unknown) => {
       if (active) setDashboardError(loadError instanceof Error ? loadError.message : t('Could not load business overview.'))
     }).finally(() => {
@@ -630,6 +635,7 @@ function Dashboard({ businessId, businessName, displayName }: { businessId: stri
       <Suspense fallback={<div className="dashboard-chart-loading">{t('Loading reports…')}</div>}>
         <DashboardCharts loading={loading} trend={trend} statusMix={statusMix} periodInvoices={metrics.periodInvoices} periodSales={metrics.periodSales} language={language} t={t} currency={currency} />
       </Suspense>
+      {pickupOrders.length > 0 && <section className="activity-card pickup-dashboard-card"><div className="activity-header"><div><h2>{t('Upcoming pickups')}</h2><p>{t('Customer-requested pickup times for open orders.')}</p></div><button className="text-button" onClick={() => navigate('/app/orders')}>{t('View orders')} <ArrowRight size={14} /></button></div><div className="recent-list">{pickupOrders.map((order) => <button key={order.id} onClick={() => navigate('/app/orders')}><span className="recent-icon"><Clock3 size={15} /></span><span><strong>{order.order_number} · {order.customer_name}</strong><small>{new Date(order.pickup_at).toLocaleString(localeForLanguage(language), { dateStyle: 'medium', timeStyle: 'short' })}</small></span><b>{t('Pickup')}</b></button>)}</div></section>}
       <section className="activity-card"><div className="activity-header"><div><h2>{t('Recent activity')}</h2><p>{t('Your latest business transactions will appear here.')}</p></div><button className="text-button" onClick={() => navigate('/app/transactions')}>{t('View all')} <ArrowRight size={14} /></button></div>{recent.length === 0 ? <div className="empty-activity"><span className="empty-icon"><FileText size={22} /></span><strong>{t('It’s a fresh start.')}</strong><span>{t('When you create your first bill, you’ll find it here.')}</span><button onClick={() => navigate('/app/billing')}>{t('Create your first bill')} <ArrowRight size={14} /></button></div> : <div className="recent-list">{recent.map((invoice) => <button key={invoice.id} onClick={() => navigate('/app/transactions')}><span className="recent-icon"><FileText size={15} /></span><span><strong>{invoice.invoice_number}</strong><small>{invoice.customer_name || t('Walk-in customer')} · {new Date(invoice.created_at).toLocaleTimeString(localeForLanguage(language), { hour: '2-digit', minute: '2-digit' })}</small></span><b>{currency(Number(invoice.grand_total))}</b></button>)}</div>}</section>
       <footer className="dashboard-footer"><div className="footer-credit"><span className="footer-credit-brand"><img src="/minah%20tech%20web%20logo.png" alt="MINAH TECH" /><span>Developed by <strong>MINAH TECH</strong></span></span><PwaInstallButton /></div><span>{t('Made for the way you work.')}</span><span><ShieldCheck size={14} /> {t('Your data is securely separated by business')}</span></footer>
     </div>
