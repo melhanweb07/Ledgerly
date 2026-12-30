@@ -1,9 +1,25 @@
 alter table public.businesses
   add column if not exists delivery_enabled boolean not null default false,
   add column if not exists delivery_charge numeric(12, 2) not null default 0
-    check (delivery_charge >= 0);
+    check (delivery_charge >= 0),
+  add column if not exists opening_time time,
+  add column if not exists closing_time time;
 
-grant update (delivery_enabled, delivery_charge) on public.businesses to authenticated;
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'businesses_shop_hours_order_check'
+      and conrelid = 'public.businesses'::regclass
+  ) then
+    alter table public.businesses
+      add constraint businesses_shop_hours_order_check
+      check (opening_time is null or closing_time is null or opening_time < closing_time);
+  end if;
+end;
+$$;
+
+grant update (delivery_enabled, delivery_charge, opening_time, closing_time) on public.businesses to authenticated;
 
 alter table public.public_shop_orders
   add column if not exists fulfillment_method text not null default 'pickup'
@@ -30,7 +46,9 @@ begin
       'description', b.share_description,
       'image_url', b.share_image_url,
       'delivery_enabled', b.delivery_enabled,
-      'delivery_charge', b.delivery_charge
+      'delivery_charge', b.delivery_charge,
+      'opening_time', b.opening_time,
+      'closing_time', b.closing_time
     ),
     'products', coalesce((
       select jsonb_agg(
@@ -91,9 +109,31 @@ set search_path = public, pg_temp
 as $$
 declare
   order_result jsonb;
+  shop record;
+  requested_local_time timestamp;
 begin
   if requested_pickup_at is null or requested_pickup_at <= now() then
-    raise exception 'Choose a future pickup time';
+    raise exception 'Choose a future pickup time today';
+  end if;
+
+  requested_local_time := requested_pickup_at at time zone 'Asia/Kolkata';
+  if requested_local_time::date <> (now() at time zone 'Asia/Kolkata')::date then
+    raise exception 'Pickup must be scheduled for today';
+  end if;
+
+  select opening_time, closing_time into shop
+  from public.businesses
+  where id = target_business_id
+    and share_enabled
+    and status = 'active';
+  if not found then
+    raise exception 'This shop is unavailable';
+  end if;
+  if shop.opening_time is not null and requested_local_time::time < shop.opening_time then
+    raise exception 'Choose a pickup time during shop opening hours';
+  end if;
+  if shop.closing_time is not null and requested_local_time::time > shop.closing_time then
+    raise exception 'Choose a pickup time during shop opening hours';
   end if;
 
   order_result := public.submit_public_shop_order(
@@ -141,6 +181,7 @@ declare
   delivery_fee numeric(12, 2) := 0;
   base_subtotal numeric(12, 2);
   updated_total numeric(12, 2);
+  requested_local_time timestamp;
 begin
   perform pg_advisory_xact_lock(hashtext('public-order:' || target_business_id::text));
   select id, order_number, grand_total, fulfillment_method, pickup_at, delivery_address
@@ -165,10 +206,16 @@ begin
   end if;
   if requested_fulfillment_method = 'pickup'
     and (requested_pickup_at is null or requested_pickup_at <= now()) then
-    raise exception 'Choose a future pickup time';
+    raise exception 'Choose a future pickup time today';
+  end if;
+  if requested_fulfillment_method = 'pickup' then
+    requested_local_time := requested_pickup_at at time zone 'Asia/Kolkata';
+    if requested_local_time::date <> (now() at time zone 'Asia/Kolkata')::date then
+      raise exception 'Pickup must be scheduled for today';
+    end if;
   end if;
 
-  select id, delivery_enabled, delivery_charge
+  select id, delivery_enabled, delivery_charge, opening_time, closing_time
   into shop
   from public.businesses
   where id = target_business_id
@@ -187,6 +234,10 @@ begin
       raise exception 'Enter a valid delivery address';
     end if;
     delivery_fee := shop.delivery_charge;
+  elsif shop.opening_time is not null and requested_local_time::time < shop.opening_time then
+    raise exception 'Choose a pickup time during shop opening hours';
+  elsif shop.closing_time is not null and requested_local_time::time > shop.closing_time then
+    raise exception 'Choose a pickup time during shop opening hours';
   end if;
 
   if requested_fulfillment_method = 'pickup' then

@@ -516,7 +516,7 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
       '',
       `*Total payable: ${money(Number(order.grand_total), language)}*`,
       ...(order.fulfillment_method === 'delivery' && order.delivery_address ? [`*Delivery address: ${order.delivery_address}*`] : []),
-      ...(order.pickup_at ? [`*Requested pickup: ${new Date(order.pickup_at).toLocaleString(localeForLanguage(language), { dateStyle: 'medium', timeStyle: 'short' })}*`] : []),
+      ...(order.pickup_at ? [`*Requested pickup: ${new Date(order.pickup_at).toLocaleTimeString(localeForLanguage(language), { hour: 'numeric', minute: '2-digit' })}*`] : []),
       '',
       '*Reply DONE* to confirm. The shop will then prepare your order.',
     ].join('\n')
@@ -716,7 +716,7 @@ export function OrdersPage({ businessId, businessName }: ModuleProps) {
           </header>
           {order.fulfillment_method === 'delivery' && order.delivery_address
             ? <div className="customer-order-delivery"><strong>{t('Delivery address')}</strong><span>{order.delivery_address}</span></div>
-            : order.pickup_at && <div className="customer-order-pickup"><Clock3 size={15} /><span><strong>{t('Requested pickup')}</strong><time>{new Date(order.pickup_at).toLocaleString(localeForLanguage(language), { dateStyle: 'medium', timeStyle: 'short' })}</time></span></div>}
+            : order.pickup_at && <div className="customer-order-pickup"><Clock3 size={15} /><span><strong>{t('Requested pickup')}</strong><time>{new Date(order.pickup_at).toLocaleTimeString(localeForLanguage(language), { hour: 'numeric', minute: '2-digit' })}</time></span></div>}
           <div className="customer-order-items">{order.items.map((item) => <div key={item.id}><span><strong>{item.product_name}</strong><small>{item.variant_name} · {item.quantity} × {money(Number(item.unit_price), language)}</small></span><b>{money(Number(item.line_total), language)}</b></div>)}</div>
           <div className="customer-order-total"><span>{t('Total payable')}</span><strong>{money(Number(order.grand_total), language)}</strong></div>
           <footer className="customer-order-actions">
@@ -855,6 +855,8 @@ export function SettingsPage({ businessId, businessName, businessType = 'retail'
   const [shopBusinessType, setShopBusinessType] = useState(businessType)
   const [customBusinessType, setCustomBusinessType] = useState('')
   const [address, setAddress] = useState('')
+  const [openingTime, setOpeningTime] = useState('')
+  const [closingTime, setClosingTime] = useState('')
   const [state, setState] = useState('')
   const [district, setDistrict] = useState('')
   const [phone, setPhone] = useState('')
@@ -889,12 +891,14 @@ export function SettingsPage({ businessId, businessName, businessType = 'retail'
 
   useEffect(() => {
     if (!supabase) return
-    void supabase.from('businesses').select('name,business_type,custom_business_type,address,state,district,phone,gstin,share_description,share_image_url,share_enabled,delivery_enabled,delivery_charge').eq('id', businessId).maybeSingle().then(({ data }) => {
+    void supabase.from('businesses').select('name,business_type,custom_business_type,address,state,district,phone,gstin,share_description,share_image_url,share_enabled,delivery_enabled,delivery_charge,opening_time,closing_time').eq('id', businessId).maybeSingle().then(({ data }) => {
       if (data) {
         setName(data.name)
         setShopBusinessType(data.custom_business_type ? 'custom' : data.business_type ?? businessType)
         setCustomBusinessType(data.custom_business_type ?? '')
         setAddress(data.address ?? '')
+        setOpeningTime(data.opening_time?.slice(0, 5) ?? '')
+        setClosingTime(data.closing_time?.slice(0, 5) ?? '')
         setState(data.state ?? (data.district ? 'Tamil Nadu' : ''))
         setDistrict(data.district ?? '')
         setPhone(data.phone ?? '')
@@ -956,6 +960,10 @@ export function SettingsPage({ businessId, businessName, businessType = 'retail'
       setMessage('Select your district.')
       return
     }
+    if (Boolean(openingTime) !== Boolean(closingTime) || (openingTime && closingTime && openingTime >= closingTime)) {
+      setMessage('Enter valid shop opening and closing times.')
+      return
+    }
     const parsedDeliveryCharge = Number(deliveryCharge)
     if (!Number.isFinite(parsedDeliveryCharge) || parsedDeliveryCharge < 0 || parsedDeliveryCharge > 999999) {
       setMessage('Enter a valid delivery charge.')
@@ -984,6 +992,7 @@ export function SettingsPage({ businessId, businessName, businessType = 'retail'
       name, business_type: shopBusinessType === 'custom' ? 'other' : shopBusinessType,
       custom_business_type: shopBusinessType === 'custom' ? customBusinessType.trim() : null,
       address, state: tamilNadu ? 'Tamil Nadu' : state.trim(), district: tamilNadu ? district : null, phone, gstin,
+      opening_time: openingTime || null, closing_time: closingTime || null,
       share_description: shareDescription.trim() || null,
       share_image_url: imageUrl,
       logo_url: imageUrl,
@@ -1131,7 +1140,7 @@ export function SettingsPage({ businessId, businessName, businessType = 'retail'
       ].map(([id, label]) => <a key={id} href={`#${id}`} className={activeSettingsSection === id ? 'settings-nav-active' : ''} aria-current={activeSettingsSection === id ? 'location' : undefined}>{label}</a>)}
     </nav>
     <form className="settings-card" onSubmit={save}>
-    <section className="settings-section" id="settings-business-profile"><h2>{t('Business profile')}</h2><div className="settings-grid"><label>{t('Business name')}<input value={name} onChange={(event) => { setName(event.target.value); setShareSettingsSaved(false) }} required /></label><label>{t('Business type')}<select value={shopBusinessType} onChange={(event) => setShopBusinessType(event.target.value)}><option value="retail">General retail</option><option value="grocery">Grocery & supermarket</option><option value="chicken">Chicken shop</option><option value="clothing">Clothing & fashion</option><option value="restaurant">Restaurant & café</option><option value="bakery">Bakery</option><option value="electronics">Electronics</option><option value="hardware">Hardware</option><option value="pharmacy">Pharmacy</option><option value="stationery">Stationery</option><option value="other">Other</option><option value="custom">Custom</option></select></label>{shopBusinessType === 'custom' && <label>{t('Describe your business')}<input value={customBusinessType} onChange={(event) => setCustomBusinessType(event.target.value)} placeholder="e.g. Pet supplies, mobile accessories" required maxLength={100} /></label>}<label>{t('State')}<input value={state} onChange={(event) => { setState(event.target.value); if (!isTamilNaduState(event.target.value)) setDistrict('') }} placeholder={t('Enter your state')} required maxLength={100} /></label>{isTamilNaduState(state) && <label>{t('District')}<select value={district} onChange={(event) => setDistrict(event.target.value)} required><option value="">{t('Select your district')}</option>{tamilNaduDistricts.map((districtName) => <option key={districtName} value={districtName}>{districtName}</option>)}</select></label>}<label>{t('Phone number')}<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label className="full-field">{t('Address')}<textarea value={address} onChange={(event) => setAddress(event.target.value)} /></label><label>GSTIN<input value={gstin} onChange={(event) => setGstin(event.target.value)} /></label></div></section>
+    <section className="settings-section" id="settings-business-profile"><h2>{t('Business profile')}</h2><div className="settings-grid"><label>{t('Business name')}<input value={name} onChange={(event) => { setName(event.target.value); setShareSettingsSaved(false) }} required /></label><label>{t('Business type')}<select value={shopBusinessType} onChange={(event) => setShopBusinessType(event.target.value)}><option value="retail">General retail</option><option value="grocery">Grocery & supermarket</option><option value="chicken">Chicken shop</option><option value="clothing">Clothing & fashion</option><option value="restaurant">Restaurant & café</option><option value="bakery">Bakery</option><option value="electronics">Electronics</option><option value="hardware">Hardware</option><option value="pharmacy">Pharmacy</option><option value="stationery">Stationery</option><option value="other">Other</option><option value="custom">Custom</option></select></label>{shopBusinessType === 'custom' && <label>{t('Describe your business')}<input value={customBusinessType} onChange={(event) => setCustomBusinessType(event.target.value)} placeholder="e.g. Pet supplies, mobile accessories" required maxLength={100} /></label>}<label>{t('State')}<input value={state} onChange={(event) => { setState(event.target.value); if (!isTamilNaduState(event.target.value)) setDistrict('') }} placeholder={t('Enter your state')} required maxLength={100} /></label>{isTamilNaduState(state) && <label>{t('District')}<select value={district} onChange={(event) => setDistrict(event.target.value)} required><option value="">{t('Select your district')}</option>{tamilNaduDistricts.map((districtName) => <option key={districtName} value={districtName}>{districtName}</option>)}</select></label>}<label>{t('Phone number')}<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label><label className="full-field">{t('Address')}<textarea value={address} onChange={(event) => setAddress(event.target.value)} /></label><label>{t('Shop opening time')}<input type="time" value={openingTime} onChange={(event) => setOpeningTime(event.target.value)} /></label><label>{t('Shop closing time')}<input type="time" value={closingTime} onChange={(event) => setClosingTime(event.target.value)} /><small>{t('Set both times to show your business hours to customers.')}</small></label><label>GSTIN<input value={gstin} onChange={(event) => setGstin(event.target.value)} /></label></div></section>
     <section className="invoice-studio-section settings-section" id="settings-invoice"><div><h2>{t('Invoice settings')}</h2><p className="settings-help">{t('Customize how future invoices look. Business details come from your profile above.')}</p></div>
       <div className="invoice-studio-grid">
         <div className="invoice-studio-controls">

@@ -630,6 +630,9 @@ a { color: inherit; text-decoration: none; }
 .public-shop-hero .eyebrow { margin: 0; }
 .public-shop-hero h1 { margin: 0; color: #364238; font: 800 26px Manrope,sans-serif; }
 .public-shop-hero > div > p:not(.eyebrow) { margin: 0; color: #737d74; font-size: 11px; line-height: 1.6; white-space: pre-wrap; }
+.public-shop-hours { display: flex; align-items: flex-start; gap: 7px; color: #397b54; font-size: 10px; }
+.public-shop-hours > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; }
+.public-shop-hours strong { font-weight: 750; }
 .public-order-badge { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; color: #35784f; font-size: 9px; font-weight: 700; }
 .public-products-heading { display: flex; align-items: end; justify-content: space-between; max-width: 1040px; margin: 0 auto 16px; }
 .public-products-heading .eyebrow { margin: 0 0 5px; }
@@ -675,6 +678,7 @@ a { color: inherit; text-decoration: none; }
 .public-order-form .public-fulfillment-options input[type="radio"] { flex: 0 0 15px; width: 15px; height: 15px; margin: 0; padding: 0; accent-color: #287c54; }
 .public-fulfillment-options p { margin: 0; color: #59645b; font-size: 9px; }
 .public-order-form > p { margin: 1px 0; color: #889188; font-size: 8px; line-height: 1.5; }
+.public-order-form > .public-no-pickup-times { color: #a4503e; font-size: 9px; }
 .public-order-form > .button { min-height: 38px; justify-content: center; }
 .public-order-confirmation { display: grid; justify-items: center; gap: 11px; max-width: 560px; margin: 50px auto; padding: 34px; border: 1px solid #e3e9e2; border-radius: 16px; background: #fff; text-align: center; }
 .public-confirmation-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: #28774f; background: #e9f4eb; }

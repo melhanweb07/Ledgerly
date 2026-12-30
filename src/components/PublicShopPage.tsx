@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Check, Minus, Plus, ShieldCheck, Store } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Clock3, Minus, Plus, ShieldCheck, Store } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { localeForLanguage, useLanguage, type AppLanguage } from '../i18n/LanguageContext'
 import ProductImageAttribution from './ProductImageAttribution'
@@ -22,6 +22,8 @@ type ShopInfo = {
   image_url: string | null
   delivery_enabled: boolean
   delivery_charge: number
+  opening_time: string | null
+  closing_time: string | null
 }
 type OrderCatalog = { shop: ShopInfo; products: ShopProduct[] }
 type OrderCartItem = ShopVariant & { productId: string; productName: string; taxRate: number; quantity: number }
@@ -29,8 +31,22 @@ type OrderCartItem = ShopVariant & { productId: string; productName: string; tax
 const money = (value: number, language: AppLanguage) =>
   new Intl.NumberFormat(localeForLanguage(language), { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value)
 
-const localDateTimeInputValue = (date: Date) =>
-  new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+const localTimeValue = (date: Date) =>
+  `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+
+const pickupDateTime = (time: string) => {
+  const [hours, minutes] = time.split(':').map(Number)
+  const date = new Date()
+  date.setHours(hours, minutes, 0, 0)
+  return date
+}
+
+const displayShopTime = (time: string, locale: string) => {
+  const [hours, minutes] = time.split(':').map(Number)
+  const date = new Date()
+  date.setHours(hours, minutes, 0, 0)
+  return date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
+}
 
 export default function PublicShopPage() {
   const { businessId = '' } = useParams()
@@ -98,6 +114,16 @@ export default function PublicShopPage() {
   const tax = useMemo(() => items.reduce((sum, item) => sum + item.price * item.quantity * item.taxRate / 100, 0), [items])
   const deliveryFee = fulfillmentMethod === 'delivery' ? Number(catalog?.shop.delivery_charge ?? 0) : 0
   const total = subtotal + tax + deliveryFee
+  const now = new Date()
+  const firstFutureMinute = new Date(now)
+  firstFutureMinute.setSeconds(0, 0)
+  if (now.getSeconds() > 0 || now.getMilliseconds() > 0) firstFutureMinute.setMinutes(firstFutureMinute.getMinutes() + 1)
+  const currentTime = localTimeValue(firstFutureMinute)
+  const openingTime = catalog?.shop.opening_time?.slice(0, 5) ?? ''
+  const closingTime = catalog?.shop.closing_time?.slice(0, 5) ?? ''
+  const pickupTimeMin = openingTime && openingTime > currentTime ? openingTime : currentTime
+  const hasPickupTimeAvailable = firstFutureMinute.toDateString() === now.toDateString()
+    && (!closingTime || pickupTimeMin <= closingTime)
 
   function addToCart(product: ShopProduct, variant: ShopVariant) {
     setCart((current) => {
@@ -135,9 +161,9 @@ export default function PublicShopPage() {
       setOrderError(t('Enter a delivery address.'))
       return
     }
-    const pickupDate = fulfillmentMethod === 'pickup' ? new Date(pickupTime) : null
-    if (fulfillmentMethod === 'pickup' && (!pickupTime || !pickupDate || Number.isNaN(pickupDate.getTime()) || pickupDate <= new Date())) {
-      setOrderError(t('Choose a future pickup time.'))
+    const pickupDate = fulfillmentMethod === 'pickup' && pickupTime ? pickupDateTime(pickupTime) : null
+    if (fulfillmentMethod === 'pickup' && (!hasPickupTimeAvailable || !pickupDate || Number.isNaN(pickupDate.getTime()) || pickupDate <= new Date())) {
+      setOrderError(t('Choose an available pickup time today.'))
       return
     }
     setSubmitting(true)
@@ -173,6 +199,7 @@ export default function PublicShopPage() {
         deliveryAddress: result.delivery_address ?? (savedMethod === 'delivery' ? deliveryAddress.trim() : null),
       })
       setCart({})
+      setPickupTime('')
       setRequestId(crypto.randomUUID())
     } catch (submitError) {
       setOrderError(submitError instanceof Error ? submitError.message : t('Unable to place this order. Please try again.'))
@@ -193,7 +220,7 @@ export default function PublicShopPage() {
       </header>
       <section className="public-shop-hero">
         <ShopLogo key={shop.image_url ?? shop.name} imageUrl={shop.image_url} name={shop.name} />
-        <div className="public-shop-info"><p className="eyebrow muted">{shop.business_type.replaceAll('_', ' ')}</p><h1>{shop.name}</h1><p>{shop.description || t('Welcome to our shop.')}</p><span className="public-order-badge"><Check size={14} /> {t('Order from the store')}</span></div>
+        <div className="public-shop-info"><p className="eyebrow muted">{shop.business_type.replaceAll('_', ' ')}</p><h1>{shop.name}</h1><p>{shop.description || t('Welcome to our shop.')}</p>{shop.opening_time && shop.closing_time && <span className="public-shop-hours"><Clock3 size={14} /><span><strong>{t('Shop hours')}</strong>{displayShopTime(shop.opening_time, localeForLanguage(language))} – {displayShopTime(shop.closing_time, localeForLanguage(language))}</span></span>}<span className="public-order-badge"><Check size={14} /> {t('Order from the store')}</span></div>
       </section>
 
       {confirmation ? (
@@ -206,7 +233,7 @@ export default function PublicShopPage() {
           <span>{t('Order total')}: {money(confirmation.total, language)}</span>
           {confirmation.fulfillmentMethod === 'delivery'
             ? <span><strong>{t('Delivery address')}:</strong> {confirmation.deliveryAddress}</span>
-            : confirmation.pickupAt && <span><strong>{t('Requested pickup')}:</strong> {new Date(confirmation.pickupAt).toLocaleString(localeForLanguage(language), { dateStyle: 'medium', timeStyle: 'short' })}</span>}
+            : confirmation.pickupAt && <span><strong>{t('Requested pickup')}:</strong> {new Date(confirmation.pickupAt).toLocaleTimeString(localeForLanguage(language), { hour: 'numeric', minute: '2-digit' })}</span>}
           <button type="button" className="button button-primary public-back-to-shop" onClick={() => setConfirmation(null)}><ArrowLeft size={15} /> {t('Back to shop')}</button>
         </section>
       ) : (
@@ -254,10 +281,12 @@ export default function PublicShopPage() {
                 </fieldset>
                 {fulfillmentMethod === 'delivery'
                   ? <label>{t('Delivery address')}<textarea value={deliveryAddress} onChange={(event) => setDeliveryAddress(event.target.value)} maxLength={500} autoComplete="street-address" required /></label>
-                  : <label>{t('Pickup date and time')}<input type="datetime-local" value={pickupTime} onChange={(event) => setPickupTime(event.target.value)} min={localDateTimeInputValue(new Date())} required /></label>}
+                  : hasPickupTimeAvailable
+                    ? <label>{t('Pickup time today')}<input type="time" value={pickupTime} onChange={(event) => setPickupTime(event.target.value)} min={pickupTimeMin} max={closingTime || undefined} required /></label>
+                    : <p className="public-no-pickup-times">{t('No pickup times are available today.')}</p>}
                 <p>{t('Place your order while at the store. The shop will confirm it and prepare your invoice.')}</p>
                 {orderError && <div className="form-message form-error" role="alert">{orderError}</div>}
-                <button className="button button-primary" disabled={submitting}>{submitting ? t('Placing order…') : t('Place order')} <ArrowRight size={16} /></button>
+                <button className="button button-primary" disabled={submitting || (fulfillmentMethod === 'pickup' && !hasPickupTimeAvailable)}>{submitting ? t('Placing order…') : t('Place order')} <ArrowRight size={16} /></button>
               </form>
             </section>
           )}
