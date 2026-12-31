@@ -841,7 +841,7 @@ a { color: inherit; text-decoration: none; }
 .subscription-price strong { color: #35473a; font: 800 34px Manrope,sans-serif; }
 .subscription-description,.subscription-expiry,.subscription-owner-note { margin: 0; color: #788279; font-size: 10px; line-height: 1.6; }
 .subscription-current-plan { margin: 0; color: #68766b; font-size: 9px; font-weight: 700; }
-.subscription-plan-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.subscription-plan-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .subscription-plan-option { display: grid; gap: 6px; padding: 12px; border: 1px solid #e2e9e2; border-radius: 10px; color: #647066; background: #fff; text-align: left; cursor: pointer; }
 .subscription-plan-option > span { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .subscription-plan-option strong { font-size: 9px; }
@@ -1189,10 +1189,10 @@ a { color: inherit; text-decoration: none; }
 .landing-feature-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; max-width: 1120px; margin: 0 auto; }
 .landing-feature-grid article { padding: 20px 17px; border: 1px solid #e9eee9; border-radius: 13px; background: #fff; }
 .landing-feature-grid article > span { display: grid; place-items: center; width: 37px; height: 37px; margin-bottom: 19px; border-radius: 11px; color: #3e8357; background: #edf6ee; }
-.landing-pricing { display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, 1.1fr); align-items: center; gap: 50px; padding: 67px max(34px, calc((100vw - 1040px) / 2)); background: #f7faf7; }
-.landing-pricing h2 { font-size: 30px; }
-.landing-pricing > div > p { max-width: 455px; }
-.landing-plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.landing-pricing { display: grid; grid-template-columns: 1fr; gap: 25px; padding: 67px max(34px, calc((100vw - 1040px) / 2)); background: #f7faf7; }
+.landing-pricing h2 { max-width: 700px; font-size: 30px; }
+.landing-pricing > div > p { max-width: 620px; }
+.landing-plan-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .landing-price-card { padding: 22px; border: 1px solid #e3ece3; border-radius: 15px; background: #fff; box-shadow: 0 12px 34px #284a320d; }
 .landing-price-card-expanded { border-color: #b9d5bf; }
 .landing-price-label { color: #65816a; font-size: 9px; font-weight: 800; letter-spacing: 1px; }
@@ -1205,7 +1205,7 @@ a { color: inherit; text-decoration: none; }
 .landing-price-card li svg { flex: 0 0 auto; margin-top: 1px; color: #398056; }
 .landing-price-card > .button { width: 100%; justify-content: center; min-height: 41px; }
 .landing-price-card > small { display: block; margin-top: 13px; color: #7b877c; font-size: 9px; line-height: 1.5; }
-.landing-pricing-note { grid-column: 1 / -1; margin: -36px 0 0; color: #77847a; font-size: 11px; line-height: 1.6; }
+.landing-pricing-note { grid-column: 1 / -1; margin: -8px 0 0; color: #77847a; font-size: 11px; line-height: 1.6; }
 .landing-final-cta { display: flex; align-items: center; gap: 17px; max-width: 1080px; margin: 60px auto; padding: 27px 31px; border: 1px solid #dcebdd; border-radius: 16px; background: linear-gradient(110deg, #eff7ef, #f8fbf7); }
 .landing-cta-spark { display: grid; place-items: center; flex: 0 0 48px; height: 48px; border-radius: 14px; color: #fff; background: #398056; }
 .landing-final-cta > div:nth-child(2) { flex: 1; }

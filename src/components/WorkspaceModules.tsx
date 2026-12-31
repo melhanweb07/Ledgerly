@@ -48,7 +48,7 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
   }
   type Category = { id: string; name: string; is_active: boolean }
   const [products, setProducts] = useState<Product[]>([])
-  const [subscriptionProductLimit, setSubscriptionProductLimit] = useState(50)
+  const [subscriptionProductLimit, setSubscriptionProductLimit] = useState<50 | 70 | 130>(50)
   const [subscriptionExpiresAt, setSubscriptionExpiresAt] = useState<string | null>(null)
   const [categories, setCategories] = useState<Category[]>([])
   const [loading, setLoading] = useState(true)
@@ -71,6 +71,7 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
   const [categoryBusy, setCategoryBusy] = useState(false)
   const [categoryError, setCategoryError] = useState('')
   const [showProductUpgrade, setShowProductUpgrade] = useState(false)
+  const [productUpgradeLimit, setProductUpgradeLimit] = useState<70 | 130>(70)
   const [openedRequestedProductEditor, setOpenedRequestedProductEditor] = useState(false)
   const [resolvedBusinessType, setResolvedBusinessType] = useState(businessType)
   const imageCatalog = getProductImageCatalogForBusinessType(resolvedBusinessType)
@@ -101,7 +102,8 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
     else setCategories((categoryResult.data ?? []) as Category[])
     if (businessResult.error) setError(businessResult.error.message)
     else {
-      setSubscriptionProductLimit(businessResult.data?.subscription_product_limit === 70 ? 70 : 50)
+      const savedLimit = businessResult.data?.subscription_product_limit
+      setSubscriptionProductLimit(savedLimit === 130 ? 130 : savedLimit === 70 ? 70 : 50)
       setSubscriptionExpiresAt(businessResult.data?.subscription_expires_at ?? null)
     }
     setLoading(false)
@@ -131,14 +133,14 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
     setError('')
     if (!product) {
       const hasActiveSubscription = subscriptionExpiresAt !== null && new Date(subscriptionExpiresAt).getTime() > Date.now()
-      const productLimit = hasActiveSubscription && subscriptionProductLimit === 70 ? 70 : 50
-      if (products.length >= 70) {
-        setError(t('You have reached the 70-product maximum.'))
+      const productLimit = hasActiveSubscription ? subscriptionProductLimit : 50
+      if (products.length >= 130) {
+        setError(t('You have reached the 130-product maximum.'))
         return
       }
       if (products.length >= productLimit) {
-        if (productLimit === 50) setShowProductUpgrade(true)
-        else setError(t('You have reached the 70-product maximum.'))
+        setProductUpgradeLimit(products.length >= 70 ? 130 : 70)
+        setShowProductUpgrade(true)
         return
       }
     }
@@ -194,7 +196,7 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
 
   function continueToProductUpgrade() {
     setShowProductUpgrade(false)
-    navigate('/app/subscription?limit=70&returnTo=products')
+    navigate(`/app/subscription?limit=${productUpgradeLimit}&returnTo=products`)
   }
 
   function updateVariant(index: number, patch: Partial<VariantDraft>) {
@@ -289,10 +291,12 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
         }
       }
       setSaving(false)
-      if (result.error.message.includes('50-product plan limit is reached')) {
+      if (result.error.message.includes('50-product plan limit is reached')
+        || result.error.message.includes('70-product plan limit is reached')) {
         setShowProductUpgrade(true)
-      } else if (result.error.message.includes('70-product maximum is reached')) {
-        setError(t('You have reached the 70-product maximum.'))
+        setProductUpgradeLimit(result.error.message.includes('70-product plan limit is reached') ? 130 : 70)
+      } else if (result.error.message.includes('130-product maximum is reached')) {
+        setError(t('You have reached the 130-product maximum.'))
       } else {
         setError(result.error.message)
       }
@@ -408,7 +412,7 @@ export function ProductsPage({ businessId, businessType = 'retail' }: ModuleProp
       <div className="module-header"><div><p className="eyebrow muted">{t('CATALOG')}</p><h1>{t('Products')}</h1><p>{t('Manage what your team can sell.')}</p></div><div className="module-header-actions"><button className="button button-secondary" onClick={() => { setCategoryError(''); setCategoryManager(true) }}><Tag size={15} /> {t('Categories')}</button><button className="button button-primary" onClick={() => void openEditor()}><Plus size={16} /> {t('Add product')}</button></div></div>
       <div className="module-toolbar"><div className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('Search products or SKU')} /></div><button className="module-filter"><Filter size={14} /> {t('All products')}</button></div>
       {error && <div className="form-message form-error">{error}</div>}
-      {showProductUpgrade && <div className="modal-layer"><button className="modal-backdrop" onClick={() => setShowProductUpgrade(false)} aria-label={t('Cancel')} /><section className="editor-modal product-limit-modal"><header><div><p className="eyebrow muted">{t('PRODUCT PLAN LIMIT')}</p><h2>{t('You have reached 50 products')}</h2></div><button type="button" className="icon-button" onClick={() => setShowProductUpgrade(false)} aria-label={t('Cancel')}>×</button></header><p>{t('To add products 51–70, subscribe to the ₹370 per month plan. Continue to subscription to upgrade. You can add up to 70 products after payment is verified.')}</p><footer><button type="button" className="button button-secondary" onClick={() => setShowProductUpgrade(false)}>{t('Cancel')}</button><button type="button" className="button button-primary" onClick={continueToProductUpgrade}>{t('Continue to ₹370 plan')} <ArrowRight size={15} /></button></footer></section></div>}
+      {showProductUpgrade && <div className="modal-layer"><button className="modal-backdrop" onClick={() => setShowProductUpgrade(false)} aria-label={t('Cancel')} /><section className="editor-modal product-limit-modal"><header><div><p className="eyebrow muted">{t('PRODUCT PLAN LIMIT')}</p><h2>{t('Choose a plan for your catalog')}</h2></div><button type="button" className="icon-button" onClick={() => setShowProductUpgrade(false)} aria-label={t('Cancel')}>×</button></header><p>{productUpgradeLimit === 70 ? t('The ₹370 plan supports up to 70 products. For larger catalogs, the ₹530 plan supports up to 130. Continue to subscription to choose a plan. Limits update after payment is verified.') : t('The ₹530 enterprise plan supports up to 130 products. Continue to subscription to upgrade. Your limit updates after payment is verified.')}</p><footer><button type="button" className="button button-secondary" onClick={() => setShowProductUpgrade(false)}>{t('Cancel')}</button><button type="button" className="button button-primary" onClick={continueToProductUpgrade}>{t('View product plans')} <ArrowRight size={15} /></button></footer></section></div>}
       <div className="data-card"><table><thead><tr><th>Product</th><th>SKU / barcode</th><th>Unit</th><th>Price</th><th>Status</th><th /></tr></thead><tbody>
         {loading ? <tr><td colSpan={6}><div className="table-loading">{t('Loading catalog…')}</div></td></tr> :
           visible.length === 0 ? <tr><td colSpan={6}><div className="table-empty"><Boxes size={24} /><strong>{t('No products yet')}</strong><span>{t('Add your first product to build this catalog.')}</span></div></td></tr> :

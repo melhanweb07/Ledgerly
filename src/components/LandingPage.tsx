@@ -324,11 +324,11 @@ export default function LandingPage() {
       </section>
 
       <section className="landing-pricing section-anchor" id="pricing">
-        <div><span className="landing-section-kicker">CLEAR, SIMPLE PRICING</span><h2>Choose a plan for your catalog.<br /><em>Activate billing when ready.</em></h2><p>Choose the product limit that fits your shop. Both plans include 30 days of billing access with manual renewal.</p></div>
+        <div><span className="landing-section-kicker">CLEAR, SIMPLE PRICING</span><h2>Choose a plan for your catalog.<br /><em>Activate billing when ready.</em></h2><p>Choose the product limit that fits your shop. Every plan includes 30 days of billing access with manual renewal.</p></div>
         <div className="landing-plan-grid">
           <article className="landing-price-card">
             <span className="landing-price-label">UP TO 50 PRODUCTS</span>
-            <div><strong>₹299</strong><span>/ 30 days</span></div>
+            <div><strong>₹299</strong><span>/ month</span></div>
             <p>For shops getting started with digital billing.</p>
             <ul>
               <li><Check size={14} /> Add and manage up to 50 products</li>
@@ -340,12 +340,24 @@ export default function LandingPage() {
           </article>
           <article className="landing-price-card landing-price-card-expanded">
             <span className="landing-price-label">UP TO 70 PRODUCTS</span>
-            <div><strong>₹370</strong><span>/ 30 days</span></div>
+            <div><strong>₹370</strong><span>/ month</span></div>
             <p>For a larger catalog with room to grow.</p>
             <ul>
               <li><Check size={14} /> Add and manage up to 70 products</li>
               <li><Check size={14} /> Create invoices and record sales</li>
               <li><Check size={14} /> 20 extra product slots for ₹71 more</li>
+            </ul>
+            <Link className="button button-primary" to="/signup">Create your shop <ArrowRight size={15} /></Link>
+            <small>No automatic renewal. Renew manually every 30 days.</small>
+          </article>
+          <article className="landing-price-card">
+            <span className="landing-price-label">ENTERPRISE · 71–130 PRODUCTS</span>
+            <div><strong>₹530</strong><span>/ month</span></div>
+            <p>For supermarkets, malls, and larger shops.</p>
+            <ul>
+              <li><Check size={14} /> Add and manage up to 130 products</li>
+              <li><Check size={14} /> Create invoices and record sales</li>
+              <li><Check size={14} /> 60 extra product slots over the ₹370 plan</li>
             </ul>
             <Link className="button button-primary" to="/signup">Create your shop <ArrowRight size={15} /></Link>
             <small>No automatic renewal. Renew manually every 30 days.</small>

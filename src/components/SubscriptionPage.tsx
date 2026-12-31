@@ -5,6 +5,12 @@ import { useLanguage } from '../i18n/LanguageContext'
 import { supabase } from '../lib/supabase'
 
 type Props = { businessId: string; businessName: string; role: 'owner' | 'admin' | 'cashier' }
+type ProductLimit = 50 | 70 | 130
+const productPlans: Array<{ limit: ProductLimit; amount: number }> = [
+  { limit: 50, amount: 29900 },
+  { limit: 70, amount: 37000 },
+  { limit: 130, amount: 53000 },
+]
 type RazorpayPaymentResponse = {
   razorpay_order_id: string
   razorpay_payment_id: string
@@ -34,7 +40,7 @@ type CreateOrderResponse = {
   currency: string
   business_name: string
   prefill: { name?: string; email?: string }
-  product_limit: 50 | 70
+  product_limit: ProductLimit
 }
 
 declare global {
@@ -68,9 +74,9 @@ export default function SubscriptionPage({ businessId, businessName, role }: Pro
   const location = useLocation()
   const navigate = useNavigate()
   const [expiresAt, setExpiresAt] = useState<string | null>(null)
-  const [subscriptionProductLimit, setSubscriptionProductLimit] = useState<50 | 70>(50)
+  const [subscriptionProductLimit, setSubscriptionProductLimit] = useState<ProductLimit>(50)
   const [productCount, setProductCount] = useState(0)
-  const [selectedProductLimit, setSelectedProductLimit] = useState<50 | 70>(50)
+  const [selectedProductLimit, setSelectedProductLimit] = useState<ProductLimit>(50)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -96,7 +102,8 @@ export default function SubscriptionPage({ businessId, businessName, role }: Pro
     else {
       setError('')
       setExpiresAt(data?.subscription_expires_at ?? null)
-      const nextLimit = data?.subscription_product_limit === 70 ? 70 : 50
+      const savedLimit = data?.subscription_product_limit
+      const nextLimit: ProductLimit = savedLimit === 130 ? 130 : savedLimit === 70 ? 70 : 50
       setSubscriptionProductLimit(nextLimit)
       setProductCount(productResult.count ?? 0)
     }
@@ -106,9 +113,9 @@ export default function SubscriptionPage({ businessId, businessName, role }: Pro
   useEffect(() => { void refresh() }, [refresh])
   useEffect(() => {
     const requestedLimit = new URLSearchParams(location.search).get('limit')
-    setSelectedProductLimit(
-      requestedLimit === '70' || subscriptionProductLimit === 70 || productCount > 50 ? 70 : 50,
-    )
+    const requestedPlan = productPlans.find((plan) => String(plan.limit) === requestedLimit)
+    const catalogPlan = productCount > 70 ? 130 : productCount > 50 ? 70 : subscriptionProductLimit
+    setSelectedProductLimit(requestedPlan?.limit ?? catalogPlan)
   }, [location.search, subscriptionProductLimit, productCount])
 
   useEffect(() => {
@@ -131,6 +138,7 @@ export default function SubscriptionPage({ businessId, businessName, role }: Pro
   const countdownMinutes = Math.floor((remainingSeconds % 3600) / 60)
   const countdownRemainingSeconds = remainingSeconds % 60
   const dateLocale = language === 'ta' ? 'ta-IN' : language === 'hi' ? 'hi-IN' : 'en-IN'
+  const selectedPlan = productPlans.find((plan) => plan.limit === selectedProductLimit) ?? productPlans[0]
 
   async function responseJson<T>(response: Response): Promise<T> {
     const result = await response.json() as T & { error?: string }
@@ -158,7 +166,7 @@ export default function SubscriptionPage({ businessId, businessName, role }: Pro
         },
         body: JSON.stringify({ business_id: businessId, product_limit: selectedProductLimit }),
       }))
-      const expectedAmount = order.product_limit === 70 ? 37000 : order.product_limit === 50 ? 29900 : 0
+      const expectedAmount = productPlans.find((plan) => plan.limit === order.product_limit)?.amount ?? 0
       if (order.product_limit !== selectedProductLimit || order.amount !== expectedAmount || order.currency !== 'INR') {
         throw new Error(t('Subscription payment returned an invalid plan. Please try again.'))
       }
@@ -191,7 +199,7 @@ export default function SubscriptionPage({ businessId, businessName, role }: Pro
             setExpiresAt(result.expires_at)
             setSubscriptionProductLimit(order.product_limit)
             setMessage(t('Payment verified. Billing is now active for 30 days.'))
-            if (new URLSearchParams(location.search).get('returnTo') === 'products' && order.product_limit === 70) {
+            if (new URLSearchParams(location.search).get('returnTo') === 'products' && order.product_limit > subscriptionProductLimit) {
               navigate('/app/products?addProduct=1', { replace: true })
             }
           } catch (verificationError) {
@@ -219,18 +227,15 @@ export default function SubscriptionPage({ businessId, businessName, role }: Pro
       <div className="subscription-card-heading"><span className="subscription-icon"><CreditCard size={21} /></span><span className={`status-pill ${active ? 'paid' : 'pending'}`}>{loading ? t('Checking status…') : active ? t('Active') : t('Payment required')}</span></div>
       <p className="subscription-business-name">{businessName}</p>
       <p className="eyebrow muted">{t('30-DAY BILLING ACCESS')}</p>
-      <p className="subscription-current-plan">{t('Your catalog')}: {productCount}/70 {t('products')} · {t('Current plan')}: {t('Up to')} {subscriptionProductLimit}</p>
+      <p className="subscription-current-plan">{t('Your catalog')}: {productCount}/130 {t('products')} · {t('Current plan')}: {t('Up to')} {subscriptionProductLimit}</p>
       <div className="subscription-plan-options" role="radiogroup" aria-label={t('Choose a subscription plan')}>
-        <button type="button" role="radio" aria-checked={selectedProductLimit === 50} className={selectedProductLimit === 50 ? 'subscription-plan-option selected' : 'subscription-plan-option'} disabled={loading || busy || productCount > 50} onClick={() => setSelectedProductLimit(50)}>
-          <span><strong>{t('Up to 50 products')}</strong><b>₹299</b></span><small>{t('per month · 30 days')}</small>
-        </button>
-        <button type="button" role="radio" aria-checked={selectedProductLimit === 70} className={selectedProductLimit === 70 ? 'subscription-plan-option selected' : 'subscription-plan-option'} disabled={loading || busy} onClick={() => setSelectedProductLimit(70)}>
-          <span><strong>{t('Up to 70 products')}</strong><b>₹370</b></span><small>{t('per month · 30 days')}</small>
-        </button>
+        {productPlans.map(({ limit, amount }) => <button key={limit} type="button" role="radio" aria-checked={selectedProductLimit === limit} className={selectedProductLimit === limit ? 'subscription-plan-option selected' : 'subscription-plan-option'} disabled={loading || busy || productCount > limit} onClick={() => setSelectedProductLimit(limit)}>
+          <span><strong>{t(`Up to ${limit} products`)}</strong><b>₹{amount / 100}</b></span><small>{t('per month · 30 days')}</small>
+        </button>)}
       </div>
-      <p className="subscription-description">{t('Add up to 50 products for ₹299 per month. The ₹370 per month plan allows up to 70 products. An active subscription is required to create invoices and process sales.')}</p>
-      {productCount > 50 && <p className="subscription-description">{t('Your shop currently has')} {productCount} {t('products')}. {t('The 50-product plan is unavailable while your catalog is above 50 products.')}</p>}
-      {active && selectedProductLimit > subscriptionProductLimit && <p className="subscription-description">{t('This payment upgrades your active shop to the 70-product plan and extends access by 30 days.')}</p>}
+      <p className="subscription-description">{t('Choose a 30-day plan: ₹299 for up to 50 products, ₹370 for up to 70, or ₹530 for up to 130. An active subscription is required to create invoices and process sales.')}</p>
+      {productCount > 50 && <p className="subscription-description">{t('Your shop currently has')} {productCount} {t('products')}. {t('Choose a plan that supports your current catalog.')}</p>}
+      {active && selectedProductLimit > subscriptionProductLimit && <p className="subscription-description">{t('This payment upgrades your active shop to the selected product plan and extends access by 30 days.')}</p>}
       <p className="subscription-description">{t('Renewals are manual. No automatic charge is made.')}</p>
       {expiresAt && <p className="subscription-expiry">{active ? t('Your plan expires on') : t('Your plan expired on')} <strong>{new Intl.DateTimeFormat(dateLocale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(expiresAt))}</strong></p>}
       {active && <div className="subscription-countdown" role="timer" aria-label={`${countdownDays} days, ${countdownHours} hours, ${countdownMinutes} minutes, ${countdownRemainingSeconds} seconds remaining`}>
@@ -243,7 +248,7 @@ export default function SubscriptionPage({ businessId, businessName, role }: Pro
         </div>
       </div>}
       {role === 'owner'
-        ? <button className={`button button-primary subscription-pay-button${active && selectedProductLimit <= subscriptionProductLimit ? ' subscription-renewal-locked' : ''}`} onClick={() => void startPayment()} disabled={loading || busy || (active && selectedProductLimit <= subscriptionProductLimit)}>{busy ? t('Opening secure checkout…') : active && selectedProductLimit > subscriptionProductLimit ? t('Upgrade for ₹370') : active || expiresAt ? selectedProductLimit === 70 ? t('Renew for ₹370') : t('Renew for ₹299') : selectedProductLimit === 70 ? t('Pay ₹370 and start billing') : t('Pay ₹299 and start billing')} {!busy && <CreditCard size={15} />}</button>
+        ? <button className={`button button-primary subscription-pay-button${active && selectedProductLimit <= subscriptionProductLimit ? ' subscription-renewal-locked' : ''}`} onClick={() => void startPayment()} disabled={loading || busy || (active && selectedProductLimit <= subscriptionProductLimit)}>{busy ? t('Opening secure checkout…') : active && selectedProductLimit > subscriptionProductLimit ? t(`Upgrade for ₹${selectedPlan.amount / 100}`) : active || expiresAt ? t(`Renew for ₹${selectedPlan.amount / 100}`) : t(`Pay ₹${selectedPlan.amount / 100} and start billing`)} {!busy && <CreditCard size={15} />}</button>
         : <p className="subscription-owner-note">{t('Ask the shop owner to activate or renew the subscription.')}</p>}
       <div className="subscription-note"><ShieldCheck size={16} /><span>{t('Payments are securely processed by Razorpay. Access starts only after payment verification.')}</span></div>
       <p className="subscription-legal-links"><Link to="/subscription-plan">Plan details</Link><Link to="/terms">Terms</Link><Link to="/privacy-policy">Privacy</Link></p>
