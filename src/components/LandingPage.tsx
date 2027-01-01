@@ -1,10 +1,12 @@
 import {
   ArrowRight, BarChart3, Check, ChevronRight, ClipboardList,
-  CreditCard, PackageCheck, Pause, Play, ShieldCheck, ShoppingBag,
+  CreditCard, PackageCheck, ShieldCheck, ShoppingBag,
   Sparkles, Store, Users,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+
+const LandingSnowboard = lazy(() => import('./LandingSnowboard'))
 
 const features = [
   { icon: ShoppingBag, title: 'Billing that feels familiar', text: 'Browse products like a shop, add them to a cart, and finish a bill in a few simple steps.' },
@@ -24,16 +26,7 @@ const workflowTiles = [
 
 export default function LandingPage() {
   const [compact, setCompact] = useState(false)
-  const [playing, setPlaying] = useState(true)
-  const [flightActive, setFlightActive] = useState(false)
-  const flightActiveRef = useRef(false)
   const tickerTrackRef = useRef<HTMLDivElement>(null)
-  const timelineRef = useRef<HTMLElement>(null)
-  const sentenceRef = useRef<HTMLHeadingElement>(null)
-  const playheadRef = useRef<HTMLDivElement>(null)
-  const playheadTimeRef = useRef(2.4)
-  const tileBlockRefs = useRef<Array<HTMLDivElement | null>>([])
-  const sentenceSlotRefs = useRef<Array<HTMLSpanElement | null>>([])
 
   useEffect(() => {
     let active = true
@@ -43,49 +36,10 @@ export default function LandingPage() {
     let boost = 0
     let previousScroll = window.scrollY
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const hero = document.querySelector<HTMLElement>('.landing-hero')
-    const charms = Array.from(document.querySelectorAll<HTMLElement>('.landing-charm'))
-    const baseAngles = charms.map(() => -3)
-    const angles = charms.map(() => 0)
-    const velocities = charms.map(() => 0)
-    const targets = charms.map(() => 0)
-    let pointerInsideHero = false
-    let pointer = { x: 0, y: 0 }
-    const onPointerMove = (event: PointerEvent) => {
-      if (!hero || reducedMotion) return
-      const bounds = hero.getBoundingClientRect()
-      pointerInsideHero = event.clientY >= bounds.top && event.clientY <= bounds.bottom
-      pointer = { x: event.clientX, y: event.clientY }
-      charms.forEach((charm, index) => {
-        if (!pointerInsideHero) {
-          targets[index] = 0
-          return
-        }
-        const charmBounds = charm.getBoundingClientRect()
-        const dx = pointer.x - (charmBounds.left + charmBounds.width / 2)
-        const dy = pointer.y - (charmBounds.top + charmBounds.height / 2)
-        const distance = Math.hypot(dx, dy)
-        const force = distance < 170 ? (1 - distance / 170) : 0
-        targets[index] = Math.max(-18, Math.min(18, -Math.sign(dx || 1) * force * 18 + Math.max(-4, Math.min(4, dy * force * .025))))
-      })
-    }
     const onScroll = () => {
       const currentScroll = window.scrollY
       setCompact(currentScroll > 40)
       boost += Math.abs(currentScroll - previousScroll) * 2.2
-      const sentence = sentenceRef.current
-      if (sentence) {
-        const bounds = sentence.getBoundingClientRect()
-        const visible = bounds.top < window.innerHeight && bounds.bottom > 0
-        if (visible && currentScroll > previousScroll && !flightActiveRef.current) {
-          flightActiveRef.current = true
-          setFlightActive(true)
-        }
-        if (currentScroll < previousScroll && flightActiveRef.current) {
-          flightActiveRef.current = false
-          setFlightActive(false)
-        }
-      }
       previousScroll = currentScroll
     }
 
@@ -102,112 +56,25 @@ export default function LandingPage() {
         if (wrapWidth > 0 && Math.abs(offset) >= wrapWidth) offset += wrapWidth
         track.style.setProperty('--ticker-offset', `${offset}px`)
       }
-      if (!reducedMotion) {
-        charms.forEach((charm, index) => {
-          const acceleration = (targets[index] - angles[index]) * 22 - velocities[index] * 6
-          velocities[index] += acceleration * dt
-          angles[index] += velocities[index] * dt
-          if (Math.abs(angles[index]) > .015 || Math.abs(velocities[index]) > .015) {
-            const rotation = baseAngles[index] + angles[index]
-            if (charm.classList.contains('landing-letter-charm')) {
-              charm.style.setProperty('--charm-angle', `${rotation}deg`)
-            } else {
-              charm.style.transform = `rotate(${rotation}deg)`
-            }
-          }
-        })
-      }
       boost *= Math.pow(0.04, dt)
       frame = requestAnimationFrame(animateTicker)
     }
 
-    const setFlightTransforms = () => {
-      const timeline = timelineRef.current
-      const heading = sentenceRef.current
-      if (!timeline || !heading) return
-      tileBlockRefs.current.forEach((block, index) => {
-        const slot = sentenceSlotRefs.current[index]
-        if (!block || !slot) return
-        block.style.transition = 'none'
-        block.style.transform = 'none'
-        const from = block.getBoundingClientRect()
-        const to = slot.getBoundingClientRect()
-        const scale = to.width / Math.max(from.width, 1)
-        const x = to.left + to.width / 2 - (from.left + from.width / 2)
-        const y = to.top + to.height / 2 - (from.top + from.height / 2)
-        block.style.setProperty('--fly-x', `${x}px`)
-        block.style.setProperty('--fly-y', `${y}px`)
-        block.style.setProperty('--fly-scale', String(scale))
-        block.style.setProperty('--fly-angle', `${[-8, 11, -12, 7, -5][index]}deg`)
-        requestAnimationFrame(() => {
-          block.style.removeProperty('transform')
-          block.style.removeProperty('transition')
-        })
-      })
-    }
-
-    const onResize = () => requestAnimationFrame(setFlightTransforms)
     const tickerObserver = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) previous = performance.now()
     })
     if (tickerTrackRef.current) tickerObserver.observe(tickerTrackRef.current)
 
     window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('pointermove', onPointerMove, { passive: true })
-    window.addEventListener('resize', onResize)
     onScroll()
-    frame = requestAnimationFrame(animateTicker)
-    document.fonts.ready.then(() => { if (active) setFlightTransforms() })
-    const transformObserver = new ResizeObserver(onResize)
-    if (timelineRef.current) transformObserver.observe(timelineRef.current)
-    if (sentenceRef.current) transformObserver.observe(sentenceRef.current)
-    const revealObserver = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        timelineRef.current?.classList.add('has-revealed')
-        revealObserver.disconnect()
-      }
-    }, { rootMargin: '0px 0px 300px 0px', threshold: 0 })
-    if (timelineRef.current) revealObserver.observe(timelineRef.current)
+    if (!reducedMotion) frame = requestAnimationFrame(animateTicker)
     return () => {
       active = false
       cancelAnimationFrame(frame)
       tickerObserver.disconnect()
-      transformObserver.disconnect()
-      revealObserver.disconnect()
       window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('pointermove', onPointerMove)
-      window.removeEventListener('resize', onResize)
     }
   }, [])
-
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    if (!playing) return
-    let frame = 0
-    let previous = performance.now()
-    const tick = (now: number) => {
-      const dt = Math.min((now - previous) / 1000, 0.05)
-      previous = now
-      playheadTimeRef.current = (playheadTimeRef.current + dt) % 6
-      const time = playheadTimeRef.current
-      const playhead = playheadRef.current
-      if (playhead) {
-        playhead.style.left = `${8 + 89.6 * time / 6}%`
-        const label = playhead.querySelector('span')
-        if (label) label.textContent = `00:${String(Math.floor(time)).padStart(2, '0')}.${String(Math.floor((time % 1) * 100)).padStart(2, '0')}`
-      }
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [playing])
-
-  const setTileBlockRef = (index: number) => (node: HTMLDivElement | null) => {
-    tileBlockRefs.current[index] = node
-  }
-  const setSentenceSlotRef = (index: number) => (node: HTMLSpanElement | null) => {
-    sentenceSlotRefs.current[index] = node
-  }
 
   return (
     <main className="landing-page">
@@ -220,24 +87,24 @@ export default function LandingPage() {
         <div className="landing-nav-right"><Link className="landing-signin" to="/login">Sign in</Link><Link className="button button-primary landing-nav-cta" to="/signup">Create your shop <ArrowRight size={15} /></Link></div>
       </header>
 
+      <Suspense fallback={null}><LandingSnowboard /></Suspense>
+
       <section className="landing-hero">
-        <div className="landing-charms" aria-hidden="true">
-          <div className="landing-letter-strip">
-            {'NammaDukaan'.split('').map((letter, index) => (
-              <div
-                className={`landing-charm landing-letter-charm landing-letter-${index + 1}`}
-                key={`${letter}-${index}`}
-                data-charm={`letter-${letter}`}
-                aria-hidden="true"
-              >
-                <span className="landing-letter-chain" />
-                <span className="landing-letter-face">{letter}</span>
-              </div>
-            ))}
-          </div>
+        <div className="landing-letter-strip" aria-hidden="true">
+          {'NammaDukaan'.split('').map((letter, index) => (
+            <span
+              className={`landing-letter-charm landing-letter-${index + 1}`}
+              key={`${letter}-${index}`}
+              style={{ animationDelay: `${index * 65}ms, ${850 + index * 110}ms` }}
+            >
+              <span className="landing-letter-chain" />
+              <span className="landing-letter-ring" />
+              <span className="landing-letter-face">{letter}</span>
+            </span>
+          ))}
         </div>
         <div className="landing-hero-copy">
-          <div className="landing-eyebrow"><Sparkles size={14} /> A simpler way to run your shop</div>
+          <div className="landing-eyebrow"><Sparkles size={14} /> Your shop. Your digital world.</div>
           <h1><span className="landing-title-desktop">Make billing feel as easy as <em>shopping.</em></span><span className="landing-title-mobile">A better way<br />to run your shop.</span></h1>
           <p className="landing-hero-description">Your products, customer orders, payments, and invoices—together in one calm workspace built for everyday business.</p>
           <div className="landing-hero-actions">
@@ -248,6 +115,10 @@ export default function LandingPage() {
         </div>
 
         <div className="landing-visual" aria-label="Sample NammaDukaan shop overview">
+          <h2 className="landing-visual-headline">
+            <span>One shop.</span>
+            <span>Everything <em>in sync.</em></span>
+          </h2>
           <div className="landing-orbit landing-orbit-one" />
           <div className="landing-orbit landing-orbit-two" />
           <div className="landing-dashboard-preview">
@@ -289,23 +160,19 @@ export default function LandingPage() {
         </div></div>
       </section>
 
-      <section className={`landing-workflow${flightActive ? ' is-flying' : ''}`} ref={timelineRef}>
-        <div className="landing-timeline-wrap">
-          <div className="landing-timeline-panel">
-            <button type="button" className="landing-timeline-pause" onClick={() => setPlaying((value) => !value)} aria-label={playing ? 'Pause order flow preview' : 'Play order flow preview'}>{playing ? <Pause /> : <Play />}</button>
-            <div className="landing-timeline-ruler">{['0s', '1s', '2s', '3s', '4s', '5s', '6s'].map((label) => <span key={label}>{label}</span>)}</div>
-            {['V1', 'V2'].map((track) => <div className={`landing-timeline-lane lane-${track.toLowerCase()}`} key={track}><span>{track}</span></div>)}
-            {workflowTiles.map((tile, index) => <div className={`landing-timeline-clip clip-${index + 1}`} key={tile.label}><div className="landing-flight-block" ref={setTileBlockRef(index)}><div className={`workflow-tile tile-${tile.art}`}><span>{tile.label}</span><strong>{tile.title}</strong><i>{index === 0 ? <PackageCheck /> : index === 1 ? <ClipboardList /> : index === 2 ? <CreditCard /> : index === 3 ? <ShoppingBag /> : <BarChart3 />}</i><small>{index === 0 ? 'In stock · 24 products' : index === 1 ? '3 items · ₹486' : index === 2 ? 'Paid · ₹486.00' : index === 3 ? 'INV-2606-024' : 'Today · +18%'}</small></div></div></div>)}
-            <div className="landing-playhead" ref={playheadRef} style={{ left: '43.84%' }}><span>00:02.40</span></div>
-          </div>
+      <section className="landing-workflow">
+        <div className="landing-ride-copy">
+          <p className="landing-section-kicker">ONE SMOOTH RIDE THROUGH YOUR SHOP</p>
+          <h2>Products to payment,<br /><em>everything in motion.</em></h2>
+          <p>Follow each sale from the product shelf to a paid bill, with your shop details connected along the way.</p>
         </div>
-        <div className="landing-statement-wrap">
-          <p className="landing-section-kicker">EVERYTHING MOVES TOGETHER</p>
-          <h2 className="landing-statement" ref={sentenceRef}>
-            <span className="landing-statement-line">Stock <span className="landing-statement-slot" ref={setSentenceSlotRef(0)} /> stays <span className="landing-statement-slot" ref={setSentenceSlotRef(1)} /> ready.</span>
-            <span className="landing-statement-line">Orders <span className="landing-statement-slot" ref={setSentenceSlotRef(2)} /> move <span className="landing-statement-slot" ref={setSentenceSlotRef(3)} /> fast.</span>
-            <span className="landing-statement-line">Sales <span className="landing-statement-slot" ref={setSentenceSlotRef(4)} /> stay simple.</span>
-          </h2>
+        <div className="landing-ride-stops">
+          {workflowTiles.map((tile, index) => <article className={`landing-ride-stop stop-${tile.art}`} key={tile.label}>
+            <span className="landing-ride-stop-number">0{index + 1}</span>
+            <i>{index === 0 ? <PackageCheck /> : index === 1 ? <ClipboardList /> : index === 2 ? <CreditCard /> : index === 3 ? <ShoppingBag /> : <BarChart3 />}</i>
+            <small>{tile.label}</small>
+            <strong>{tile.title}</strong>
+          </article>)}
         </div>
       </section>
 
@@ -372,7 +239,7 @@ export default function LandingPage() {
         <Link className="button landing-final-button" to="/signup">Get started <ArrowRight size={16} /></Link>
       </section>
 
-      <footer className="landing-footer"><Link className="landing-brand" to="/"><span><img src="/pwa-icon-192.png" alt="" /></span><strong>Namma<span>Dukaan</span></strong></Link><span>Simple tools for the people who keep business moving.</span><nav><Link to="/terms">Terms</Link><Link to="/privacy-policy">Privacy</Link><Link to="/login">Sign in</Link></nav><small>© 2026 NammaDukaan</small></footer>
+      <footer className="landing-footer"><Link className="landing-brand" to="/"><span><img src="/pwa-icon-192.png" alt="" /></span><strong>Namma<span>Dukaan</span></strong></Link><span>Your shop. Your digital world.</span><nav><Link to="/terms">Terms</Link><Link to="/privacy-policy">Privacy</Link><Link to="/login">Sign in</Link></nav><small>© 2026 NammaDukaan</small></footer>
     </main>
   )
 }
